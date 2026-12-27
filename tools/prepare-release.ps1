@@ -39,8 +39,7 @@ $releaseArtifact = Join-Path $assetRoot $artifact.Name
 Copy-Item -LiteralPath $artifact.FullName -Destination $releaseArtifact -Force
 $hash = (Get-FileHash -LiteralPath $releaseArtifact -Algorithm SHA256).Hash.ToLowerInvariant()
 $hashName = "$($artifact.Name).sha256"
-$hashText = "$hash  $($artifact.Name)
-"
+$hashText = $hash + '  ' + $artifact.Name + [char]10
 [IO.File]::WriteAllText((Join-Path $assetRoot $hashName), $hashText, $utf8)
 
 $changelog = Get-Content -LiteralPath (Join-Path $root 'CHANGELOG.md') -Raw
@@ -61,9 +60,8 @@ $notesLines = @(
     ""
     'GitHub Release 安装包与 Steam 创意工坊发布使用同一个 `.spmod` 文件。'
 )
-$notes = $notesLines -join "`n"
-[IO.File]::WriteAllText((Join-Path $releaseRoot 'RELEASE-NOTES.md'), $notes.Trim() + "
-", $utf8)
+$notes = $notesLines -join [char]10
+[IO.File]::WriteAllText((Join-Path $releaseRoot 'RELEASE-NOTES.md'), $notes.Trim() + [char]10, $utf8)
 
 Write-Output ("Release assets: {0}" -f $assetRoot)
 Write-Output ("{0}  {1} bytes  SHA256={2}" -f $releaseArtifact, $artifact.Length, $hash)
