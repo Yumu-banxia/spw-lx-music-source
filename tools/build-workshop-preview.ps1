@@ -165,7 +165,7 @@ try {
     $footer = New-Text "SALT PLAYER CREATIVE WORKSHOP" "Segoe UI" 16 $muted "Normal"
     Draw-CenteredText $footer 512 880
 
-    $version = New-Text "Lxs4Spw  ·  v0.6.2  ·  MITNC-1.0" "Segoe UI" 13 $muted "Normal"
+    $version = New-Text "Lxs4Spw  ·  v0.6.1  ·  MITNC-1.0" "Segoe UI" 13 $muted "Normal"
     Draw-CenteredText $version 512 927
 } finally {
     $dc.Close()

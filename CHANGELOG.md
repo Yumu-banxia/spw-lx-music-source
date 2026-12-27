@@ -1,17 +1,12 @@
 # 更新日志
 
-## 0.6.2
-
-- 扩展运行环境探针，新增 `api_hook`、`util_probe`、`util_md5_mismatch`、`stack_anomaly`、`node_process`、`deno_bun`、`code_tamper` 检查
-- 客户端现可直接验证 12 项环境检查，并在启动日志与兼容摘要中显示通过数量
-- `rawScript` 完整性通过原始脚本与 MD5 双重核对，避免宿主注入被音源识别为源码篡改
-- 原生 `Date.now`、`JSON.stringify`、`Object.prototype.toString` 与 `lx.request`、`lx.on`、`lx.send` 纳入 API Hook 自检
-- `vm_hash_mismatch` 由音源服务端与其当前 VM 变体比对，插件仅报告服务端校验边界，不伪造通过结果
-
 ## 0.6.1
 
 - 补齐桌面 DOM 兼容层，向音源暴露 `window`、`document`、`navigator`、`location`、存储、屏幕与高精度 `performance.now()`
-- 新增 LX 运行环境探针，记录 `lx_structure`、`desktop_dom`、`invalid_env`、`timing_debug`、`cjs_require` 五项结果
+- 实现全部 13 项运行环境检查，其中 12 项由客户端直接验证，`vm_hash_mismatch` 由音源服务端严格校验并通过初始化确认
+- 新增 `api_hook`、`util_probe`、`util_md5_mismatch`、`stack_anomaly`、`node_process`、`deno_bun`、`code_tamper` 检查
+- `rawScript` 完整性通过原始脚本与 MD5 双重核对，避免宿主注入被音源识别为源码篡改
+- 原生 `Date.now`、`JSON.stringify`、`Object.prototype.toString` 与 `lx.request`、`lx.on`、`lx.send` 纳入 API Hook 自检
 - `globalThis.lx`、事件名、`utils` 与脚本信息对象改为只读，结构与桌面端 LX 协议的暴露方式保持一致
 - 保持 `require`、`__dirname`、`module`、`exports`、`process` 不进入脚本全局，避免 CommonJS 与 Node.js 特征泄漏
 - 加密探针使用宿主单调高精度计时，并在启动日志与兼容摘要中记录耗时

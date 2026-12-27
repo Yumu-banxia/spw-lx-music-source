@@ -18,14 +18,14 @@ pwsh -NoProfile -File tools\verify.ps1
 `tools\prepare-release.ps1` 从 `CHANGELOG.md` 提取对应版本说明，生成 GitHub Release 说明、`.sha256` 文件和发布附件。
 
 ```powershell
-pwsh -NoProfile -File tools\prepare-release.ps1 -Tag v0.6.2
+pwsh -NoProfile -File tools\prepare-release.ps1 -Tag v0.6.1
 ```
 
 发布包位于 `build\release\assets`：
 
 ```text
-plugin-com.lxs4spw.lx.source-0.6.2.spmod
-plugin-com.lxs4spw.lx.source-0.6.2.spmod.sha256
+plugin-com.lxs4spw.lx.source-0.6.1.spmod
+plugin-com.lxs4spw.lx.source-0.6.1.spmod.sha256
 ```
 
 GitHub Release 与 Steam 创意工坊必须上传同一个 `.spmod`。GitHub Release 同时保留 `.sha256` 文件。
@@ -43,9 +43,9 @@ GitHub Release 与 Steam 创意工坊必须上传同一个 `.spmod`。GitHub Rel
 发布步骤：
 
 ```powershell
-git tag -a v0.6.2 -m "LX Music source bridge 0.6.2"
+git tag -a v0.6.1 -m "LX Music source bridge 0.6.1"
 git push origin main
-git push origin v0.6.2
+git push origin v0.6.1
 ```
 
 ## Steam 创意工坊

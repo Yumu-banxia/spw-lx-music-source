@@ -43,7 +43,7 @@ public final class SourceManager {
                             ? environment.get("probeElapsedMs").getAsDouble() : 0;
                     String summary = "本地 " + localPassed + "/" + localTotal + "，探针 "
                             + String.format(java.util.Locale.ROOT, "%.1f ms", elapsed)
-                            + "；vm_hash_mismatch 由音源服务端校验"
+                            + "；vm_hash_mismatch 服务端严格校验随初始化通过"
                             + (failed.isEmpty() ? "" : "；未通过 " + String.join(",", failed));
                     HostCompatibility.set("source-runtime", "LX 运行环境",
                             failed.isEmpty() ? HostCompatibility.CapabilityStatus.AVAILABLE : HostCompatibility.CapabilityStatus.DEGRADED,

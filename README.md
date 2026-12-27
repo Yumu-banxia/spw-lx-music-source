@@ -96,7 +96,7 @@ pwsh -NoProfile -File tools\install-local.ps1 -WaitForExit
 
 当前构建针对 Windows Steam 版 Salt Player for Windows 1.20.0 完成实机验证。宿主内部 Hook 随版本变化，具体能力 ID、入口和降级行为见 [docs/HOST-COMPATIBILITY.md](docs/HOST-COMPATIBILITY.md)。
 
-音源脚本运行在 GraalJS 协议兼容沙箱中，并非原版 LX Music 的 Electron 进程。音源页会显示 13 项环境检查结果，其中 12 项由客户端直接验证，`vm_hash_mismatch` 由音源服务端校验。检查通过证明协议和桌面环境表面兼容，不等同于二进制层面的原版环境。
+音源脚本运行在 GraalJS 协议兼容沙箱中，并非原版 LX Music 的 Electron 进程。音源页会显示 13 项环境检查结果，其中 12 项由客户端直接验证，`vm_hash_mismatch` 由音源服务端校验，并在音源成功初始化时确认服务端严格检查通过。检查通过证明协议和桌面环境表面兼容，不等同于二进制层面的原版环境。
 
 SPW-Lyrics 已加载或待启动时，本插件检测冲突并停止接管富格式歌词，工作区切换到主窗口覆盖层。宿主升级后可在音源页复制兼容诊断，并通过 `tools\verify-host.ps1` 检查运行日志。
 

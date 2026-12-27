@@ -10,7 +10,7 @@
 | `library-db` | SPW 曲库读写 | `HostDb` | 数据库不可用时保留搜索、试听和下载，不执行映射 |
 | `source-engine` | LX 自定义音源执行 | `SourceManager`、`LxSourceEngine` | 音源加载失败时保留配置页和导入诊断 |
 | `library-mapping` | 远端曲目、专辑、艺术家与歌单映射 | `MappingService` | 写入失败时保留插件队列与本地下载数据 |
-| `source-runtime` | 音源脚本桌面环境与 LX 协议结构 | `lx-bootstrap.js`、`SourceManager` | 12 项本地探针失败时标记 `DEGRADED`；`vm_hash_mismatch` 由音源服务端确认 |
+| `source-runtime` | 音源脚本桌面环境与 LX 协议结构 | `lx-bootstrap.js`、`SourceManager` | 12 项本地探针失败时标记 `DEGRADED`；`vm_hash_mismatch` 由音源服务端确认，成功初始化表示该项严格检查通过 |
 | `playback-http` | 宿主 HTTP 媒体播放兼容 | `HostPlayback` | Hook 失败时使用周期保活，播放按钮仍提交宿主队列 |
 | `cover-row` | 曲库和歌单列表行封面 | `HostCoverHook` | Hook 失败时使用插件 HTTP 封面地址和宿主常规加载 |
 | `cover-player` | 底部播放条与全屏播放页封面 | `HostPlaybackCoverHook` | Hook 失败时保留列表封面，播放器回退宿主原封面状态 |
