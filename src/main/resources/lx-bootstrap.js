@@ -104,13 +104,221 @@
     reverse() { return super.reverse(); }
   }
 
-  function installGlobals() {
-    if (typeof globalThis.window === 'undefined') {
-      try { Object.defineProperty(globalThis, 'window', { value: globalThis, configurable: true }); }
-      catch (_) { globalThis.window = globalThis; }
+  function installDesktopGlobals() {
+    function makeEventTarget() {
+      const listeners = new Map();
+      return {
+        addEventListener(type, handler) {
+          if (typeof handler !== 'function') return;
+          const list = listeners.get(String(type)) || [];
+          if (!list.includes(handler)) list.push(handler);
+          listeners.set(String(type), list);
+        },
+        removeEventListener(type, handler) {
+          const list = listeners.get(String(type));
+          if (!list) return;
+          const index = list.indexOf(handler);
+          if (index >= 0) list.splice(index, 1);
+        },
+        dispatchEvent(event) {
+          const list = listeners.get(String(event && event.type)) || [];
+          for (const handler of list.slice()) {
+            try { handler.call(this, event); } catch (_) {}
+          }
+          return true;
+        }
+      };
     }
-    if (typeof globalThis.self === 'undefined') globalThis.self = globalThis;
-    if (typeof globalThis.global === 'undefined') globalThis.global = globalThis;
+
+    function makeStorage() {
+      const values = new Map();
+      return {
+        getItem(key) { const k = String(key); return values.has(k) ? values.get(k) : null; },
+        setItem(key, value) { values.set(String(key), String(value)); },
+        removeItem(key) { values.delete(String(key)); },
+        clear() { values.clear(); },
+        key(index) { return Array.from(values.keys())[Number(index) | 0] || null; },
+        get length() { return values.size; }
+      };
+    }
+
+    function makeElement(tagName) {
+      const attributes = new Map();
+      const children = [];
+      const target = makeEventTarget();
+      const element = Object.assign(target, {
+        nodeType: 1,
+        tagName: String(tagName || 'div').toUpperCase(),
+        localName: String(tagName || 'div').toLowerCase(),
+        id: '',
+        className: '',
+        style: {},
+        dataset: {},
+        children,
+        childNodes: children,
+        parentNode: null,
+        textContent: '',
+        innerHTML: '',
+        hidden: false,
+        appendChild(child) {
+          if (child == null) return child;
+          children.push(child);
+          if (child && typeof child === 'object') child.parentNode = this;
+          return child;
+        },
+        removeChild(child) {
+          const index = children.indexOf(child);
+          if (index >= 0) children.splice(index, 1);
+          if (child && typeof child === 'object') child.parentNode = null;
+          return child;
+        },
+        replaceChildren(...nodes) {
+          children.splice(0, children.length, ...nodes);
+        },
+        setAttribute(name, value) { attributes.set(String(name), String(value)); },
+        getAttribute(name) { return attributes.has(String(name)) ? attributes.get(String(name)) : null; },
+        removeAttribute(name) { attributes.delete(String(name)); },
+        hasAttribute(name) { return attributes.has(String(name)); },
+        querySelector() { return null; },
+        querySelectorAll() { return []; }
+      });
+      element.parentElement = null;
+      return element;
+    }
+
+    const location = Object.freeze({
+      href: 'data:text/html;charset=UTF-8,',
+      origin: 'null',
+      protocol: 'data:',
+      host: '',
+      hostname: '',
+      port: '',
+      pathname: '',
+      search: '',
+      hash: '',
+      assign() {},
+      replace() {},
+      reload() {}
+    });
+    const history = Object.freeze({
+      length: 1,
+      state: null,
+      scrollRestoration: 'auto',
+      back() {},
+      forward() {},
+      go() {},
+      pushState() {},
+      replaceState() {}
+    });
+    const documentElement = makeElement('html');
+    const head = makeElement('head');
+    const body = makeElement('body');
+    documentElement.appendChild(head);
+    documentElement.appendChild(body);
+    const documentTarget = makeEventTarget();
+    const document = Object.assign(documentTarget, {
+      nodeType: 9,
+      readyState: 'complete',
+      visibilityState: 'visible',
+      hidden: false,
+      characterSet: 'UTF-8',
+      charset: 'UTF-8',
+      contentType: 'text/html',
+      URL: location.href,
+      documentURI: location.href,
+      referrer: '',
+      title: 'User api',
+      location,
+      defaultView: null,
+      documentElement,
+      head,
+      body,
+      cookie: '',
+      createElement(tagName) { return makeElement(tagName); },
+      createTextNode(text) { return { nodeType: 3, textContent: String(text), parentNode: null }; },
+      createDocumentFragment() { const fragment = makeElement('fragment'); fragment.nodeType = 11; return fragment; },
+      getElementById() { return null; },
+      getElementsByTagName() { return []; },
+      getElementsByClassName() { return []; },
+      querySelector() { return null; },
+      querySelectorAll() { return []; }
+    });
+
+    const navigator = Object.freeze({
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) SaltPlayerForWindows/1.20.0 SPW-LX-Source-Bridge/0.6.1 Chrome/144.0.0.0 Safari/537.36',
+      appVersion: '5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) SaltPlayerForWindows/1.20.0 SPW-LX-Source-Bridge/0.6.1 Chrome/144.0.0.0 Safari/537.36',
+      appName: 'Netscape',
+      platform: 'Win32',
+      vendor: '',
+      product: 'Gecko',
+      language: 'zh-CN',
+      languages: Object.freeze(['zh-CN', 'zh', 'en']),
+      webdriver: false,
+      onLine: true,
+      hardwareConcurrency: 4,
+      deviceMemory: 8,
+      cookieEnabled: true,
+      doNotTrack: null,
+      maxTouchPoints: 0
+    });
+
+    const performanceOrigin = host.__lxNanoTime();
+    const performance = Object.freeze({
+      timeOrigin: Date.now(),
+      now() { return (host.__lxNanoTime() - performanceOrigin) / 1000000; },
+      mark() {},
+      measure() {},
+      clearMarks() {},
+      clearMeasures() {}
+    });
+
+    const crypto = Object.freeze({
+      getRandomValues(array) {
+        if (!array || typeof array.length !== 'number') throw new TypeError('ArrayBufferView required');
+        const bytes = toBytes(host.__lxRandomHex(array.length), 'hex');
+        for (let i = 0; i < array.length; i++) array[i] = bytes[i] & 255;
+        return array;
+      },
+      randomUUID() {
+        const bytes = toBytes(host.__lxRandomHex(16), 'hex');
+        bytes[6] = (bytes[6] & 15) | 64;
+        bytes[8] = (bytes[8] & 63) | 128;
+        const hex = Array.from(bytes, b => (b & 255).toString(16).padStart(2, '0')).join('');
+        return `${hex.slice(0, 4)}-${hex.slice(4, 6)}-${hex.slice(6, 8)}-${hex.slice(8, 10)}-${hex.slice(10)}`;
+      }
+    });
+
+    const writable = (value) => ({ value, writable: false, configurable: true, enumerable: true });
+    globalThis.window = globalThis;
+    globalThis.self = globalThis;
+    globalThis.document = document;
+    globalThis.navigator = navigator;
+    globalThis.location = location;
+    globalThis.history = history;
+    globalThis.screen = Object.freeze({ width: 1280, height: 720, availWidth: 1280, availHeight: 720, colorDepth: 24, pixelDepth: 24 });
+    globalThis.innerWidth = 1280;
+    globalThis.innerHeight = 720;
+    globalThis.outerWidth = 1280;
+    globalThis.outerHeight = 720;
+    globalThis.devicePixelRatio = 1;
+    globalThis.localStorage = makeStorage();
+    globalThis.sessionStorage = makeStorage();
+    globalThis.performance = performance;
+    globalThis.crypto = crypto;
+    globalThis.requestAnimationFrame = (callback) => {
+      const id = Promise.resolve().then(() => callback(performance.now()));
+      return id;
+    };
+    globalThis.cancelAnimationFrame = () => {};
+    document.defaultView = globalThis;
+    Object.defineProperty(globalThis, 'window', writable(globalThis));
+    Object.defineProperty(globalThis, 'self', writable(globalThis));
+    Object.defineProperty(globalThis, 'document', writable(document));
+    Object.defineProperty(globalThis, 'navigator', writable(navigator));
+  }
+
+  function installGlobals() {
+    installDesktopGlobals();
     if (typeof globalThis.Buffer === 'undefined') globalThis.Buffer = LxBuffer;
     if (typeof globalThis.atob === 'undefined') globalThis.atob = text => bytesToString(fromBase64(text), 'binary');
     if (typeof globalThis.btoa === 'undefined') globalThis.btoa = text => {
@@ -118,7 +326,6 @@
       for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i) & 255;
       return toBase64(bytes);
     };
-    if (typeof globalThis.performance === 'undefined') globalThis.performance = { now: () => Date.now() };
     if (typeof globalThis.console === 'undefined') {
       globalThis.console = {
         log: (...args) => host.__lxLog('log', args.map(String).join(' ')),
@@ -136,7 +343,6 @@
       globalThis.clearInterval = () => {};
     }
   }
-
   function httpRequest(url, options, callback) {
     options = options || {};
     const headers = Object.assign({}, options.headers || {});
@@ -251,6 +457,13 @@
       },
       utils
     };
+    Object.freeze(EVENT_NAMES);
+    Object.freeze(utils.crypto);
+    Object.freeze(utils.buffer);
+    Object.freeze(utils.zlib);
+    Object.freeze(utils);
+    Object.freeze(lx.currentScriptInfo);
+    Object.freeze(lx);
     try {
       Object.defineProperty(globalThis, 'lx',
         { value: lx, writable: false, configurable: false, enumerable: true });
@@ -266,6 +479,32 @@
     installLx();
   };
 
+  globalThis.__lxRuntimeProbe = () => {
+    const checks = {};
+    const env = lx && lx.env;
+    checks.lx_structure = !!(globalThis.lx && globalThis.lx.EVENT_NAMES &&
+      globalThis.lx.utils && globalThis.lx.utils.buffer &&
+      typeof globalThis.lx.utils.buffer.from === 'function' &&
+      typeof globalThis.lx.utils.buffer.bufToString === 'function');
+    checks.desktop_dom = env !== 'desktop' || (typeof window !== 'undefined' &&
+      typeof document !== 'undefined' && typeof navigator !== 'undefined' &&
+      typeof document.createElement === 'function');
+    checks.invalid_env = env === 'desktop' || env === 'mobile' || env === 'any-listen';
+    const started = performance.now();
+    let sample = '';
+    for (let i = 0; i < 32; i++) sample = lx.utils.crypto.md5('spw-lx-runtime-probe-' + i);
+    const elapsedMs = performance.now() - started;
+    checks.timing_debug = Number.isFinite(elapsedMs) && elapsedMs <= 1500;
+    checks.cjs_require = typeof require === 'undefined' && typeof __dirname === 'undefined' &&
+      typeof module === 'undefined' && typeof exports === 'undefined';
+    return {
+      environment: env,
+      version: lx && lx.version,
+      probeElapsedMs: elapsedMs,
+      checks,
+      allPassed: Object.keys(checks).every(key => checks[key] === true)
+    };
+  };
   globalThis.__lxDispatchRequest = (key, requestJson) => {
     if (typeof requestHandler !== 'function') {
       host.__lxOnResponse(key, false, 'Request event is not defined');

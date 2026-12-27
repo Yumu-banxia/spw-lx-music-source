@@ -4,6 +4,7 @@ param(
     [switch] $RequireCover,
     [switch] $RequireLyricsCompat,
     [switch] $RequireMapping,
+    [switch] $RequireRuntime,
     [switch] $FailOnWarnings
 )
 
@@ -12,13 +13,14 @@ if (-not (Test-Path -LiteralPath $LogPath)) { throw "Plugin log not found: $LogP
 $text = Get-Content -LiteralPath $LogPath -Raw
 $checks = [ordered]@{
     startup = '启动：SPW'
-    pluginVersion = '插件 0.6.0'
+    pluginVersion = '插件 0.6.1'
     compatibility = '开始记录宿主能力'
     capabilitySummary = '已注册播放器封面 Hook'
 }
 if ($RequireCover) { $checks.playerCover = '播放器封面已接管' }
 if ($RequireLyricsCompat) { $checks.lyricsCompat = 'SPW-Lyrics' }
 if ($RequireMapping) { $checks.mapping = '映射已同步' }
+if ($RequireRuntime) { $checks.runtime = 'LX 运行环境：AVAILABLE，5/5' }
 
 $failed = @()
 foreach ($entry in $checks.GetEnumerator()) {

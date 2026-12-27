@@ -108,6 +108,17 @@ public final class LxSourceEngine implements AutoCloseable {
         return sources.deepCopy();
     }
 
+    /** 与第三方音源环境探针对齐的五项兼容检查。 */
+    public JsonObject runtimeEnvironmentReport() {
+        ensureOpen();
+        try {
+            Value result = context.eval("js", "JSON.stringify(globalThis.__lxRuntimeProbe())");
+            if (result == null || !result.isString()) throw new IllegalStateException("运行环境探针没有返回 JSON");
+            return JsonUtil.object(result.asString());
+        } catch (Throwable t) {
+            throw new IllegalStateException("运行环境探针失败：" + message(t), t);
+        }
+    }
     public String scriptName() {
         return script.name();
     }
@@ -268,6 +279,10 @@ public final class LxSourceEngine implements AutoCloseable {
         }
     }
 
+    @HostAccess.Export
+    public long __lxNanoTime() {
+        return System.nanoTime();
+    }
     @HostAccess.Export
     public String __lxRandomHex(int bytes) {
         byte[] out = new byte[Math.max(0, Math.min(256, bytes))];

@@ -29,6 +29,28 @@ public final class SourceManager {
                 lastLabel = script.label();
                 lastError = "";
                 HostCompatibility.set("source-engine", "LX 音源引擎", HostCompatibility.CapabilityStatus.AVAILABLE, lastLabel);
+                try {
+                    JsonObject environment = created.runtimeEnvironmentReport();
+                    JsonObject checks = JsonUtil.obj(environment, "checks");
+                    List<String> passed = new ArrayList<>();
+                    List<String> failed = new ArrayList<>();
+                    for (String id : List.of("lx_structure", "desktop_dom", "invalid_env", "timing_debug", "cjs_require")) {
+                        if (JsonUtil.bool(checks, id, false)) passed.add(id);
+                        else failed.add(id);
+                    }
+                    double elapsed = environment.has("probeElapsedMs") && environment.get("probeElapsedMs").isJsonPrimitive()
+                            ? environment.get("probeElapsedMs").getAsDouble() : 0;
+                    String summary = passed.size() + "/5，探针 " + String.format(java.util.Locale.ROOT, "%.1f ms", elapsed)
+                            + (failed.isEmpty() ? "" : "；未通过 " + String.join(",", failed));
+                    HostCompatibility.set("source-runtime", "LX 运行环境",
+                            failed.isEmpty() ? HostCompatibility.CapabilityStatus.AVAILABLE : HostCompatibility.CapabilityStatus.DEGRADED,
+                            summary);
+                    Log.i(TAG, "音源运行环境检查：" + summary);
+                } catch (Throwable probeError) {
+                    HostCompatibility.set("source-runtime", "LX 运行环境", HostCompatibility.CapabilityStatus.DEGRADED,
+                            "探针失败：" + probeError.getMessage());
+                    Log.w(TAG, "音源运行环境探针失败", probeError);
+                }
                 Log.i(TAG, "已载入 LX 音源：" + lastLabel + "，支持平台 "
                         + String.join(",", created.declaredSources().keySet()));
                 return created;

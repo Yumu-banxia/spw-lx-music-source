@@ -15,7 +15,7 @@ Salt Player for Windows 创意工坊模组，用于载入 LX Music 自定义音�
 - 本地音源导入：读取 LX Music `user_api.json`、独立 JS 文件或索引 JSON
 - 宿主内嵌界面：音源、搜索、歌单、下载、曲库五个页面直接显示在 SPW 主窗口，采用桌面侧栏和窄窗口标签布局，沿用宿主 Compose 与 Salt UI 视觉
 - 扩展共存：SPW-Lyrics 活动或待启动时使用主窗口覆盖层，避免页面替换与导航 Hook 冲突
-- 兼容诊断：音源页显示宿主能力摘要，可复制回环、音源、曲库、播放、封面、歌词和工作区状态
+- 兼容诊断：音源页显示宿主能力摘要，可复制回环、音源、曲库、播放、封面、歌词、工作区和音源运行环境状态
 - 主窗口入口：顶部“LX 音源”按钮打开工作区，退出或宿主返回时恢复原界面
 - 目录搜索：支持酷我、酷狗、QQ 音乐、网易云音乐、咪咕音乐，实际启用平台以音源脚本声明为准
 - 歌单导入：读取 LX Music `lx.data.db`、`.lxmc` 压缩导出、旧版 `.json`、平台分享链接与文本歌单
@@ -96,6 +96,8 @@ pwsh -NoProfile -File tools\install-local.ps1 -WaitForExit
 
 当前构建针对 Windows Steam 版 Salt Player for Windows 1.20.0 完成实机验证。宿主内部 Hook 随版本变化，具体能力 ID、入口和降级行为见 [docs/HOST-COMPATIBILITY.md](docs/HOST-COMPATIBILITY.md)。
 
+音源脚本运行在 GraalJS 协议兼容沙箱中，并非原版 LX Music 的 Electron 进程。音源页会显示 lx_structure、desktop_dom、invalid_env、	iming_debug、cjs_require 五项检查及耗时；五项通过证明协议和桌面环境表面兼容，不等同于二进制层面的原版环境。
+
 SPW-Lyrics 已加载或待启动时，本插件检测冲突并停止接管富格式歌词，工作区切换到主窗口覆盖层。宿主升级后可在音源页复制兼容诊断，并通过 `tools\verify-host.ps1` 检查运行日志。
 
 ## 开发与构建
@@ -129,6 +131,7 @@ pwsh -NoProfile -File tools\verify.ps1 -Live
 ```powershell
 pwsh -NoProfile -File tools\verify-host.ps1
 pwsh -NoProfile -File tools\verify-host.ps1 -RequireCover -RequireLyricsCompat -RequireMapping
+pwsh -NoProfile -File tools\verify-host.ps1 -RequireRuntime
 ```
 
 开发约定见 [CONTRIBUTING.md](CONTRIBUTING.md) 和 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。

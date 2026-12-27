@@ -1,5 +1,13 @@
 # 更新日志
 
+## 0.6.1
+
+- 补齐桌面 DOM 兼容层，向音源暴露 `window`、`document`、`navigator`、`location`、存储、屏幕与高精度 `performance.now()`
+- 新增 LX 运行环境探针，记录 `lx_structure`、`desktop_dom`、`invalid_env`、`timing_debug`、`cjs_require` 五项结果
+- `globalThis.lx`、事件名、`utils` 与脚本信息对象改为只读，结构与桌面端 LX 协议的暴露方式保持一致
+- 保持 `require`、`__dirname`、`module`、`exports`、`process` 不进入脚本全局，避免 CommonJS 与 Node.js 特征泄漏
+- 加密探针使用宿主单调高精度计时，并在启动日志与兼容摘要中记录耗时
+- `.spmod` 内继续包含许可证与第三方组件说明
 ## 0.6.0
 
 - 新增宿主能力诊断，统一记录回环服务、音源引擎、曲库桥、播放、封面、歌词和工作区状态

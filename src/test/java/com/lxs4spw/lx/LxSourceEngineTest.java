@@ -121,4 +121,27 @@ class LxSourceEngineTest {
             assertTrue(engine.requestAction("wy", "lyric", "128k", info).contains("[00:00.00]hello"));
             assertEquals("https://example.test/cover.jpg", engine.requestAction("wy", "pic", "128k", info));
         }
+    }    @Test
+    void exposesDesktopEnvironmentCompatibilityChecks() {
+        String script = META + """
+                const { EVENT_NAMES, on, send } = window.lx;
+                on(EVENT_NAMES.request, () => Promise.resolve('https://example.test/audio'));
+                if (typeof document !== 'object' || typeof navigator !== 'object') throw new Error('desktop DOM missing');
+                if (typeof require !== 'undefined' || typeof __dirname !== 'undefined') throw new Error('CommonJS leaked');
+                send(EVENT_NAMES.inited, {
+                  sources: { wy: { type: 'music', actions: ['musicUrl'], qualitys: ['128k'] } }
+                });
+                """;
+        LxSourceScript source = new LxSourceScript("环境探针", "", "1.0.0", "test", "", script, Path.of("test.js"), 0);
+        try (LxSourceEngine engine = new LxSourceEngine(source)) {
+            JsonObject report = engine.runtimeEnvironmentReport();
+            JsonObject checks = com.lxs4spw.lx.core.JsonUtil.obj(report, "checks");
+            assertNotNull(checks);
+            for (String id : java.util.List.of("lx_structure", "desktop_dom", "invalid_env", "timing_debug", "cjs_require")) {
+                assertTrue(com.lxs4spw.lx.core.JsonUtil.bool(checks, id, false), id);
+            }
+            assertTrue(com.lxs4spw.lx.core.JsonUtil.bool(report, "allPassed", false));
+            assertTrue(report.get("probeElapsedMs").getAsDouble() < 1500.0);
+            assertEquals("desktop", com.lxs4spw.lx.core.JsonUtil.str(report, "environment"));
+        }
     }}
