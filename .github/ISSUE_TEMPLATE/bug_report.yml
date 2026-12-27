@@ -1,0 +1,90 @@
+name: Bug report
+description: Report a reproducible problem with the SPW LX Music source bridge.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Remove source URLs, query-string keys, account tokens, local paths and other private data from logs before posting.
+  - type: input
+    id: spw-version
+    attributes:
+      label: SPW version
+      description: Version shown in Salt Player for Windows.
+      placeholder: "1.20.0"
+    validations:
+      required: true
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin version
+      placeholder: "0.6.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: install-source
+    attributes:
+      label: Installation source
+      options:
+        - GitHub Release
+        - Steam Workshop
+        - Local build
+    validations:
+      required: true
+  - type: dropdown
+    id: affected-area
+    attributes:
+      label: Affected area
+      options:
+        - Source import or startup
+        - Search
+        - Playlist import
+        - Playback
+        - Cover artwork
+        - Lyrics
+        - Download
+        - Library mapping
+        - Embedded interface
+        - Hot update or shutdown
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem description
+      description: Describe the observed result and the expected result.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Reproduction steps
+      placeholder: |
+        1. Open SPW and enable the plugin.
+        2. Import a source and a playlist.
+        3. Perform the affected action.
+    validations:
+      required: true
+  - type: textarea
+    id: compatibility
+    attributes:
+      label: Host compatibility summary
+      description: Copy the diagnostic summary from the source page after removing private data.
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs
+      description: Paste only the relevant excerpt after removing source URLs, keys, tokens and local paths.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Submission checks
+      options:
+        - label: I removed private source URLs, keys, tokens and personal paths.
+          required: true
+        - label: I searched existing issues for the same problem.
+          required: true

@@ -1,0 +1,20 @@
+[versions]
+spw-workshop-api = "0.1.0-dev25"
+graaljs = "25.0.1"
+gson = "2.13.1"
+junit = "5.12.2"
+sqlite = "3.41.2.2"
+pf4j = "3.12.0"
+kotlin = "2.4.20"
+compose = "1.13.0"
+salt-ui = "3.1.0"
+
+[libraries]
+spw-workshop-api = { group = "com.github.Moriafly", name = "spw-workshop-api", version.ref = "spw-workshop-api" }
+graaljs = { group = "org.graalvm.polyglot", name = "js", version.ref = "graaljs" }
+graal-polyglot = { group = "org.graalvm.polyglot", name = "polyglot", version.ref = "graaljs" }
+gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
+junit-jupiter = { group = "org.junit.jupiter", name = "junit-jupiter", version.ref = "junit" }
+sqlite-jdbc = { group = "org.xerial", name = "sqlite-jdbc", version.ref = "sqlite" }
+pf4j = { group = "org.pf4j", name = "pf4j", version.ref = "pf4j" }
+salt-ui = { group = "io.github.moriafly", name = "salt-ui", version.ref = "salt-ui" }

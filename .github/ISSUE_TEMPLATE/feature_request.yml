@@ -1,0 +1,50 @@
+name: Feature request
+description: Propose a focused improvement for the SPW LX Music source bridge.
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Source engine
+        - Search
+        - Playlist import
+        - Playback
+        - Cover artwork
+        - Lyrics
+        - Download
+        - Library mapping
+        - Embedded interface
+        - Repository and release tooling
+    validations:
+      required: true
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Use case
+      description: Describe the workflow that needs improvement.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe the expected interaction and result.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Existing alternatives
+      description: Describe current workarounds or related plugins.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Submission checks
+      options:
+        - label: I searched existing issues for a similar request.
+          required: true
+        - label: The request does not contain private source credentials.
+          required: true

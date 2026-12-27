@@ -1,0 +1,264 @@
+{
+  "configs": [
+    {
+      "title": "音源中心",
+      "config": "maintenance.json",
+      "preferences": [
+        {
+          "type": "button",
+          "title": "打开 LX 音源主窗口页面",
+          "summary": "在 SPW 主窗口内完成音源、搜索试听、歌单、下载与曲库映射管理；顶部导航栏也会显示 LX 音源入口",
+          "arrow_type": "arrow",
+          "on_click": "com.lxs4spw.lx.LxPlugin.openControlCenter"
+        }
+      ]
+    },
+    {
+      "title": "LX 音源",
+      "config": "source.json",
+      "preferences": [
+        {
+          "type": "edittext",
+          "key": "script.url",
+          "title": "网络音源地址",
+          "summary": "填写 http:// 或 https:// 开头的 LX 音源地址；有值时优先于本地文件",
+          "default_value": ""
+        },
+        {
+          "type": "button",
+          "title": "从网络下载并载入",
+          "summary": "下载远程 LX 音源并立即初始化，地址中的密钥不会写入日志",
+          "arrow_type": "arrow",
+          "on_click": "com.lxs4spw.lx.LxPlugin.importNetworkSource"
+        },
+        {
+          "type": "edittext",
+          "key": "script.path",
+          "title": "音源文件或索引",
+          "summary": "网络地址留空时使用：可填写 JS 文件、索引 JSON，或留空自动读取 LX Music 的 user_api.json",
+          "default_value": ""
+        },
+        {
+          "type": "edittext",
+          "key": "script.preferName",
+          "title": "音源名称筛选",
+          "summary": "索引含多个音源时按名称子串选择，留空则使用下方序号",
+          "default_value": ""
+        },
+        {
+          "type": "edittext",
+          "key": "script.index",
+          "title": "音源序号",
+          "summary": "从 0 开始；仅在名称筛选未命中时使用",
+          "default_value": "0"
+        },
+        {
+          "type": "button",
+          "title": "载入并初始化音源",
+          "summary": "切换音源或修改文件后点击",
+          "arrow_type": "arrow",
+          "on_click": "com.lxs4spw.lx.LxPlugin.reloadSource"
+        },
+        {
+          "type": "button",
+          "title": "查看音源与曲库状态",
+          "summary": "显示当前脚本、支持平台及已导入曲目数量",
+          "arrow_type": "none",
+          "on_click": "com.lxs4spw.lx.LxPlugin.showStatus"
+        }
+      ]
+    },
+    {
+      "title": "搜索并导入",
+      "config": "search.json",
+      "preferences": [
+        {
+          "type": "edittext",
+          "key": "search.query",
+          "title": "搜索词",
+          "summary": "歌曲名、歌手或组合关键词",
+          "default_value": ""
+        },
+        {
+          "type": "list",
+          "key": "search.platform",
+          "title": "平台",
+          "summary": "使用当前 LX 音源对该平台返回的播放链接",
+          "entries": [
+            "酷我音乐",
+            "酷狗音乐",
+            "QQ 音乐",
+            "网易云音乐",
+            "咪咕音乐"
+          ],
+          "entry_values": [
+            "kw",
+            "kg",
+            "tx",
+            "wy",
+            "mg"
+          ],
+          "default_value": "kw"
+        },
+        {
+          "type": "list",
+          "key": "search.limit",
+          "title": "导入数量",
+          "summary": "本次搜索写入曲库的最大曲目数",
+          "entries": [
+            "10 首",
+            "20 首",
+            "30 首"
+          ],
+          "entry_values": [
+            "10",
+            "20",
+            "30"
+          ],
+          "default_value": "20"
+        },
+        {
+          "type": "button",
+          "title": "搜索并写入曲库",
+          "summary": "结果会出现在“歌曲”和 LX 音源歌单中",
+          "arrow_type": "arrow",
+          "on_click": "com.lxs4spw.lx.LxPlugin.searchAndImport"
+        }
+      ]
+    },
+    {
+      "title": "播放",
+      "config": "playback.json",
+      "preferences": [
+        {
+          "type": "list",
+          "key": "audio.quality",
+          "title": "音质优先级",
+          "summary": "实际音质会按 LX 音源与平台曲目共同支持的档位回退",
+          "entries": [
+            "自动选择最高",
+            "标准 128k",
+            "较高 320k",
+            "无损 FLAC",
+            "高解析 FLAC 24bit"
+          ],
+          "entry_values": [
+            "auto",
+            "128k",
+            "320k",
+            "flac",
+            "flac24bit"
+          ],
+          "default_value": "auto"
+        }
+      ]
+    },
+    {
+      "title": "歌单导入",
+      "config": "playlists.json",
+      "preferences": [
+        {
+          "type": "edittext",
+          "key": "lxDatabase",
+          "title": "LX Music 数据库",
+          "summary": "留空自动读取 lx.data.db；可填写自定义数据库位置",
+          "default_value": ""
+        },
+        {
+          "type": "switch",
+          "key": "autoSync",
+          "title": "启动时检测数据库变化",
+          "summary": "lx.data.db 修改时间变化后自动增量导入歌单",
+          "default_value": true
+        },
+        {
+          "type": "button",
+          "title": "从默认数据库导入全部歌单",
+          "summary": "把试听列表、我的收藏和用户歌单映射到 SPW 原生曲库",
+          "arrow_type": "arrow",
+          "on_click": "com.lxs4spw.lx.LxPlugin.importLxPlaylists"
+        }
+      ]
+    },
+    {
+      "title": "下载",
+      "config": "downloads.json",
+      "preferences": [
+        {
+          "type": "edittext",
+          "key": "directory",
+          "title": "下载目录",
+          "summary": "留空使用用户音乐目录下的 SPW LX Music",
+          "default_value": ""
+        },
+        {
+          "type": "list",
+          "key": "quality",
+          "title": "默认下载音质",
+          "summary": "自动模式会在音源与曲目共同支持的档位中选择最高音质",
+          "entries": [
+            "自动选择最高",
+            "标准 128k",
+            "较高 320k",
+            "无损 FLAC",
+            "高解析 FLAC 24bit"
+          ],
+          "entry_values": [
+            "auto",
+            "128k",
+            "320k",
+            "flac",
+            "flac24bit"
+          ],
+          "default_value": "auto"
+        },
+        {
+          "type": "list",
+          "key": "concurrency",
+          "title": "同时下载数量",
+          "summary": "并行下载任务上限",
+          "entries": [
+            "1 个",
+            "2 个",
+            "3 个",
+            "4 个"
+          ],
+          "entry_values": [
+            "1",
+            "2",
+            "3",
+            "4"
+          ],
+          "default_value": "3"
+        },
+        {
+          "type": "button",
+          "title": "立即同步曲库映射",
+          "summary": "重新写入全部映射曲目与歌单",
+          "arrow_type": "none",
+          "on_click": "com.lxs4spw.lx.LxPlugin.syncMappingNow"
+        }
+      ]
+    },
+    {
+      "title": "维护",
+      "config": "maintenance.json",
+      "preferences": [
+        {
+          "type": "button",
+          "title": "清理本模组曲目",
+          "summary": "删除本模组写入的歌曲与歌单，宿主现有曲库保持不变",
+          "arrow_type": "none",
+          "on_click": "com.lxs4spw.lx.LxPlugin.clearImported"
+        },
+        {
+          "type": "button",
+          "title": "查看日志位置",
+          "summary": "日志用于排查音源初始化或播放链接解析失败",
+          "arrow_type": "none",
+          "on_click": "com.lxs4spw.lx.LxPlugin.showLogPath"
+        }
+      ]
+    }
+  ]
+}
