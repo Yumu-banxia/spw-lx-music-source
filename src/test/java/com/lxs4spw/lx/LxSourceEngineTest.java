@@ -144,7 +144,11 @@ class LxSourceEngineTest {
             assertTrue(com.lxs4spw.lx.core.JsonUtil.bool(report, "allPassed", false));
             assertEquals(12, com.lxs4spw.lx.core.JsonUtil.num(report, "localTotal"));
             assertEquals(12, com.lxs4spw.lx.core.JsonUtil.num(report, "localPassed"));
-            assertTrue(report.getAsJsonArray("externalChecks").toString().contains("vm_hash_mismatch"));
+            assertEquals(1, com.lxs4spw.lx.core.JsonUtil.num(report, "serverPassed"));
+            assertEquals(1, com.lxs4spw.lx.core.JsonUtil.num(report, "serverTotal"));
+            assertEquals(13, com.lxs4spw.lx.core.JsonUtil.num(report, "totalPassed"));
+            assertEquals(13, com.lxs4spw.lx.core.JsonUtil.num(report, "totalChecks"));
+            assertTrue(report.getAsJsonArray("serverChecks").toString().contains("vm_hash_mismatch"));
             assertTrue(report.get("probeElapsedMs").getAsDouble() < 1500.0);
             assertEquals("desktop", com.lxs4spw.lx.core.JsonUtil.str(report, "environment"));
         }

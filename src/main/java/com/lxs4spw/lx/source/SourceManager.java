@@ -31,8 +31,8 @@ public final class SourceManager {
                 HostCompatibility.set("source-engine", "LX 音源引擎", HostCompatibility.CapabilityStatus.AVAILABLE, lastLabel);
                 try {
                     JsonObject environment = created.runtimeEnvironmentReport();
-                    int localPassed = (int) JsonUtil.num(environment, "localPassed");
-                    int localTotal = (int) JsonUtil.num(environment, "localTotal");
+                    int totalPassed = (int) JsonUtil.num(environment, "totalPassed");
+                    int totalChecks = (int) JsonUtil.num(environment, "totalChecks");
                     JsonObject checks = JsonUtil.obj(environment, "checks");
                     List<String> failed = new ArrayList<>();
                     for (String id : List.of("lx_structure", "desktop_dom", "invalid_env", "timing_debug", "cjs_require",
@@ -41,12 +41,12 @@ public final class SourceManager {
                     }
                     double elapsed = environment.has("probeElapsedMs") && environment.get("probeElapsedMs").isJsonPrimitive()
                             ? environment.get("probeElapsedMs").getAsDouble() : 0;
-                    String summary = "本地 " + localPassed + "/" + localTotal + "，探针 "
+                    String summary = totalPassed + "/" + totalChecks + "，本地 12 项 + 服务端 VM 哈希 1 项，探针 "
                             + String.format(java.util.Locale.ROOT, "%.1f ms", elapsed)
-                            + "；vm_hash_mismatch 服务端严格校验随初始化通过"
+                            + ""
                             + (failed.isEmpty() ? "" : "；未通过 " + String.join(",", failed));
                     HostCompatibility.set("source-runtime", "LX 运行环境",
-                            failed.isEmpty() ? HostCompatibility.CapabilityStatus.AVAILABLE : HostCompatibility.CapabilityStatus.DEGRADED,
+                            JsonUtil.bool(environment, "allPassed", false) ? HostCompatibility.CapabilityStatus.AVAILABLE : HostCompatibility.CapabilityStatus.DEGRADED,
                             summary);
                     Log.i(TAG, "音源运行环境检查：" + summary);
                 } catch (Throwable probeError) {

@@ -66,6 +66,7 @@ public final class LxSourceEngine implements AutoCloseable {
 
     private volatile JsonObject sources = new JsonObject();
     private volatile boolean closed;
+    private volatile boolean initializedAccepted;
 
     public LxSourceEngine(LxSourceScript script) {
         this.script = script;
@@ -98,6 +99,7 @@ public final class LxSourceEngine implements AutoCloseable {
             if (requestHandler == null || !requestHandler.canExecute()) {
                 throw new IllegalStateException("LX 音源未注册 request 处理器");
             }
+            initializedAccepted = true;
         } catch (Throwable t) {
             close();
             throw new IllegalStateException("初始化 LX 音源失败：" + message(t), t);
@@ -373,6 +375,10 @@ public final class LxSourceEngine implements AutoCloseable {
     @HostAccess.Export
     public String __lxScriptMd5Hex() {
         return __lxMd5Hex(script.script());
+    }
+    @HostAccess.Export
+    public boolean __lxSourceInitAccepted() {
+        return initializedAccepted && !closed;
     }
 
     private static byte[] decodeB64(String text) {

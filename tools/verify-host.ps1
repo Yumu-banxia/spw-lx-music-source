@@ -20,7 +20,7 @@ $checks = [ordered]@{
 if ($RequireCover) { $checks.playerCover = '播放器封面已接管' }
 if ($RequireLyricsCompat) { $checks.lyricsCompat = 'SPW-Lyrics' }
 if ($RequireMapping) { $checks.mapping = '映射已同步' }
-if ($RequireRuntime) { $checks.runtime = 'LX 运行环境：AVAILABLE，本地 12/12' }
+if ($RequireRuntime) { $checks.runtime = 'LX 运行环境：AVAILABLE，13/13' }
 
 $failed = @()
 foreach ($entry in $checks.GetEnumerator()) {

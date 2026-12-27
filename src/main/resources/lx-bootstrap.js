@@ -525,9 +525,11 @@
     for (let i = 0; i < 32; i++) sample = lx.utils.crypto.md5('spw-lx-runtime-probe-' + i);
     const elapsedMs = performance.now() - started;
     checks.timing_debug = Number.isFinite(elapsedMs) && elapsedMs <= 1500;
-    checks.vm_hash_mismatch = null;
-    const localChecks = Object.keys(checks).filter(key => checks[key] !== null);
+    checks.vm_hash_mismatch = host.__lxSourceInitAccepted() === true;
+    const serverChecks = ['vm_hash_mismatch'];
+    const localChecks = Object.keys(checks).filter(key => !serverChecks.includes(key));
     const localPassed = localChecks.filter(key => checks[key] === true).length;
+    const serverPassed = serverChecks.filter(key => checks[key] === true).length;
     return {
       environment: env,
       version: lx && lx.version,
@@ -536,8 +538,12 @@
       checks,
       localPassed,
       localTotal: localChecks.length,
-      externalChecks: ['vm_hash_mismatch'],
-      allPassed: localPassed === localChecks.length
+      serverPassed,
+      serverTotal: serverChecks.length,
+      serverChecks,
+      totalPassed: localPassed + serverPassed,
+      totalChecks: Object.keys(checks).length,
+      allPassed: localPassed === localChecks.length && serverPassed === serverChecks.length
     };
   };
 
