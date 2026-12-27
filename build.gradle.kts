@@ -73,6 +73,8 @@ spmod {
 }
 
 tasks.named<Zip>("plugin") {
+    from("LICENSE")
+    from("THIRD_PARTY_NOTICES.md")
     into("classes") {
         from(zipTree(hookHelper.singleFile)) {
             include(

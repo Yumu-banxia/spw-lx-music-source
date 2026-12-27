@@ -55,6 +55,8 @@ try {
         'classes/META-INF/MANIFEST.MF',
         'classes/META-INF/extensions.idx',
         'classes/preference_config.json',
+        'LICENSE',
+        'THIRD_PARTY_NOTICES.md',
         'lib/js-language-25.0.1.jar',
         'lib/sqlite-jdbc-3.41.2.2.jar',
         'classes/com/lxs4spw/lx/ui/host/LxHostUi.class',
@@ -112,6 +114,19 @@ try {
         $runtimeJars = @($zip.Entries | Where-Object { $_.FullName -match '^lib/.+\.jar$' })
         if ($runtimeJars.Count -eq 0) { throw 'Package does not contain runtime JARs under lib' }
 
+        $licenseEntry = $zip.GetEntry('LICENSE')
+        $licenseReader = [IO.StreamReader]::new($licenseEntry.Open())
+        try {
+            $licenseText = $licenseReader.ReadToEnd()
+        } finally {
+            $licenseReader.Dispose()
+        }
+        if (-not $licenseText.Contains('MIT + NO CLAUDE License (MITNC-1.0)')) {
+            throw 'Package license does not declare MITNC-1.0'
+        }
+        if (-not $licenseText.Contains('SPDX-License-Identifier: LicenseRef-MITNC-1.0')) {
+            throw 'Package license lacks the MITNC-1.0 SPDX identifier'
+        }
         $extensionEntry = $zip.GetEntry('classes/META-INF/extensions.idx')
         $reader = [IO.StreamReader]::new($extensionEntry.Open())
         try {

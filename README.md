@@ -4,7 +4,7 @@ Salt Player for Windows 创意工坊模组，用于载入 LX Music 自定义音�
 
 [![Build](https://github.com/Yumu-banxia/spw-lx-music-source/actions/workflows/build.yml/badge.svg)](https://github.com/Yumu-banxia/spw-lx-music-source/actions/workflows/build.yml)
 [![Latest Release](https://img.shields.io/github/v/release/Yumu-banxia/spw-lx-music-source)](https://github.com/Yumu-banxia/spw-lx-music-source/releases/latest)
-[![License: MIT](https://img.shields.io/github/license/Yumu-banxia/spw-lx-music-source)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-4f7cac)](LICENSE)
 [![SPW Plugin](https://img.shields.io/badge/SPW-salt--player--plugins-4f7cac)](https://github.com/topics/salt-player-plugins)
 
 本仓库遵循 [SPW Workshop API](https://github.com/Moriafly/spw-workshop-api) 的插件结构，并使用官方 Gradle 插件生成 `.spmod`。GitHub 仓库已添加官方要求的 `salt-player-plugins` topic。
@@ -181,4 +181,4 @@ GitHub Release 和 Steam 创意工坊使用同一个 `.spmod`。Steam 封面使�
 
 ## 许可证
 
-本项目使用 MIT 许可证。第三方组件与参考实现见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+本项目原创业务代码使用 MIT + NO CLAUDE License，许可证标识为 `MITNC-1.0`。第三方组件与参考实现保留各自许可证，具体见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

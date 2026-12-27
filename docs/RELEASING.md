@@ -59,7 +59,7 @@ Steam 条目上传与 GitHub Release 相同的 `.spmod`。封面使用小于 1 M
 - 插件权限和隐私说明
 - 已知兼容性问题与反馈地址
 - GitHub Release 下载地址
-- MIT 许可证与第三方组件说明
+- MIT + NO CLAUDE License（MITNC-1.0）与第三方组件说明
 
 ## GitHub 仓库设置
 

@@ -7,7 +7,7 @@
 - 音源页新增宿主兼容摘要与“复制诊断”，异常信息可直接用于问题反馈
 - SPW-Lyrics 活动或待启动时自动切换主窗口覆盖层，不再注册页面替换、导航和关窗 Hook
 - 保留无冲突环境下的宿主内嵌页面，并通过独立入口 Hook 与工作区 Hook 分离实现单项降级
-- 按 SPW Workshop API 发布要求补齐 PluginOpenSourceUrl、salt-player-plugins topic、MIT 许可证与第三方组件说明
+- 按 SPW Workshop API 发布要求补齐 PluginOpenSourceUrl、salt-player-plugins topic、MIT + NO CLAUDE License（MITNC-1.0）与第三方组件说明
 - 新增 GitHub Actions 构建和标签发布，自动运行测试、校验官方清单字段并上传 .spmod 与 SHA-256
 - 新增 Issue、Pull Request、开发、发布、宿主兼容性与安全报告文档，补全公开仓库结构
 
