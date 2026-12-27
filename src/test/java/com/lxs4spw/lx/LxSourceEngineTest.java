@@ -137,10 +137,14 @@ class LxSourceEngineTest {
             JsonObject report = engine.runtimeEnvironmentReport();
             JsonObject checks = com.lxs4spw.lx.core.JsonUtil.obj(report, "checks");
             assertNotNull(checks);
-            for (String id : java.util.List.of("lx_structure", "desktop_dom", "invalid_env", "timing_debug", "cjs_require")) {
+            for (String id : java.util.List.of("lx_structure", "desktop_dom", "invalid_env", "timing_debug", "cjs_require",
+                    "api_hook", "util_probe", "util_md5_mismatch", "stack_anomaly", "node_process", "deno_bun", "code_tamper")) {
                 assertTrue(com.lxs4spw.lx.core.JsonUtil.bool(checks, id, false), id);
             }
             assertTrue(com.lxs4spw.lx.core.JsonUtil.bool(report, "allPassed", false));
+            assertEquals(12, com.lxs4spw.lx.core.JsonUtil.num(report, "localTotal"));
+            assertEquals(12, com.lxs4spw.lx.core.JsonUtil.num(report, "localPassed"));
+            assertTrue(report.getAsJsonArray("externalChecks").toString().contains("vm_hash_mismatch"));
             assertTrue(report.get("probeElapsedMs").getAsDouble() < 1500.0);
             assertEquals("desktop", com.lxs4spw.lx.core.JsonUtil.str(report, "environment"));
         }

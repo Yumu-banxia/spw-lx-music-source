@@ -108,7 +108,7 @@ public final class LxSourceEngine implements AutoCloseable {
         return sources.deepCopy();
     }
 
-    /** 与第三方音源环境探针对齐的五项兼容检查。 */
+    /** 与第三方音源环境探针对齐的 13 项兼容检查。 */
     public JsonObject runtimeEnvironmentReport() {
         ensureOpen();
         try {
@@ -369,6 +369,10 @@ public final class LxSourceEngine implements AutoCloseable {
     @HostAccess.Export
     public String __lxScriptRaw() {
         return script.script();
+    }
+    @HostAccess.Export
+    public String __lxScriptMd5Hex() {
+        return __lxMd5Hex(script.script());
     }
 
     private static byte[] decodeB64(String text) {

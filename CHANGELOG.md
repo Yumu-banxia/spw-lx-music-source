@@ -1,5 +1,13 @@
 # 更新日志
 
+## 0.6.2
+
+- 扩展运行环境探针，新增 `api_hook`、`util_probe`、`util_md5_mismatch`、`stack_anomaly`、`node_process`、`deno_bun`、`code_tamper` 检查
+- 客户端现可直接验证 12 项环境检查，并在启动日志与兼容摘要中显示通过数量
+- `rawScript` 完整性通过原始脚本与 MD5 双重核对，避免宿主注入被音源识别为源码篡改
+- 原生 `Date.now`、`JSON.stringify`、`Object.prototype.toString` 与 `lx.request`、`lx.on`、`lx.send` 纳入 API Hook 自检
+- `vm_hash_mismatch` 由音源服务端与其当前 VM 变体比对，插件仅报告服务端校验边界，不伪造通过结果
+
 ## 0.6.1
 
 - 补齐桌面 DOM 兼容层，向音源暴露 `window`、`document`、`navigator`、`location`、存储、屏幕与高精度 `performance.now()`
@@ -8,6 +16,7 @@
 - 保持 `require`、`__dirname`、`module`、`exports`、`process` 不进入脚本全局，避免 CommonJS 与 Node.js 特征泄漏
 - 加密探针使用宿主单调高精度计时，并在启动日志与兼容摘要中记录耗时
 - `.spmod` 内继续包含许可证与第三方组件说明
+
 ## 0.6.0
 
 - 新增宿主能力诊断，统一记录回环服务、音源引擎、曲库桥、播放、封面、歌词和工作区状态

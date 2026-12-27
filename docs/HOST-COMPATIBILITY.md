@@ -1,6 +1,6 @@
 # 宿主兼容性
 
-当前实机验证范围以 Windows 版 Salt Player for Windows 1.20.0 为主。 音源执行层是 GraalJS 协议兼容沙箱，并不启动 LX Music 的 Electron/Chromium 进程；五项环境探针用于验证结构、桌面对象、环境标识、加密探针耗时与 CommonJS 全局暴露状态。宿主内部 Hook 属于适配层，版本变化时由 `HostCompatibility` 记录状态，并按能力提供降级行为。
+当前实机验证范围以 Windows 版 Salt Player for Windows 1.20.0 为主。音源执行层是 GraalJS 协议兼容沙箱，并不启动 LX Music 的 Electron/Chromium 进程；13 项环境检查覆盖协议结构、桌面对象、环境标识、原生 API、加密能力、调用栈、Node/Deno/Bun 特征、脚本完整性与 VM 哈希校验。宿主内部 Hook 属于适配层，版本变化时由 `HostCompatibility` 记录状态，并按能力提供降级行为。
 
 ## 能力列表
 
@@ -10,7 +10,7 @@
 | `library-db` | SPW 曲库读写 | `HostDb` | 数据库不可用时保留搜索、试听和下载，不执行映射 |
 | `source-engine` | LX 自定义音源执行 | `SourceManager`、`LxSourceEngine` | 音源加载失败时保留配置页和导入诊断 |
 | `library-mapping` | 远端曲目、专辑、艺术家与歌单映射 | `MappingService` | 写入失败时保留插件队列与本地下载数据 |
-| `source-runtime` | 音源脚本桌面环境与 LX 协议结构 | `lx-bootstrap.js`、`SourceManager` | 五项探针失败时标记 `DEGRADED`，保留音源加载与错误诊断 |
+| `source-runtime` | 音源脚本桌面环境与 LX 协议结构 | `lx-bootstrap.js`、`SourceManager` | 12 项本地探针失败时标记 `DEGRADED`；`vm_hash_mismatch` 由音源服务端确认 |
 | `playback-http` | 宿主 HTTP 媒体播放兼容 | `HostPlayback` | Hook 失败时使用周期保活，播放按钮仍提交宿主队列 |
 | `cover-row` | 曲库和歌单列表行封面 | `HostCoverHook` | Hook 失败时使用插件 HTTP 封面地址和宿主常规加载 |
 | `cover-player` | 底部播放条与全屏播放页封面 | `HostPlaybackCoverHook` | Hook 失败时保留列表封面，播放器回退宿主原封面状态 |

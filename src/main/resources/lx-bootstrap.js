@@ -4,6 +4,11 @@
   let requestHandler = null;
   let initialized = false;
   const EVENT_NAMES = { request: 'request', inited: 'inited', updateAlert: 'updateAlert' };
+  const RUNTIME_BASELINE = {
+    dateNow: Date.now,
+    jsonStringify: JSON.stringify,
+    objectToString: Object.prototype.toString
+  };
   const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 
   function fromBase64(text) {
@@ -245,8 +250,8 @@
     });
 
     const navigator = Object.freeze({
-      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) SaltPlayerForWindows/1.20.0 SPW-LX-Source-Bridge/0.6.1 Chrome/144.0.0.0 Safari/537.36',
-      appVersion: '5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) SaltPlayerForWindows/1.20.0 SPW-LX-Source-Bridge/0.6.1 Chrome/144.0.0.0 Safari/537.36',
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) SaltPlayerForWindows/1.20.0 SPW-LX-Source-Bridge/0.6.2 Chrome/144.0.0.0 Safari/537.36',
+      appVersion: '5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) SaltPlayerForWindows/1.20.0 SPW-LX-Source-Bridge/0.6.2 Chrome/144.0.0.0 Safari/537.36',
       appName: 'Netscape',
       platform: 'Win32',
       vendor: '',
@@ -457,7 +462,10 @@
       },
       utils
     };
-    Object.freeze(EVENT_NAMES);
+    RUNTIME_BASELINE.lxRequest = lx.request;
+    RUNTIME_BASELINE.lxOn = lx.on;
+    RUNTIME_BASELINE.lxSend = lx.send;
+    Object.freeze(RUNTIME_BASELINE);    Object.freeze(EVENT_NAMES);
     Object.freeze(utils.crypto);
     Object.freeze(utils.buffer);
     Object.freeze(utils.zlib);
@@ -490,21 +498,49 @@
       typeof document !== 'undefined' && typeof navigator !== 'undefined' &&
       typeof document.createElement === 'function');
     checks.invalid_env = env === 'desktop' || env === 'mobile' || env === 'any-listen';
+    checks.api_hook = Date.now === RUNTIME_BASELINE.dateNow &&
+      JSON.stringify === RUNTIME_BASELINE.jsonStringify &&
+      Object.prototype.toString === RUNTIME_BASELINE.objectToString &&
+      lx.request === RUNTIME_BASELINE.lxRequest &&
+      lx.on === RUNTIME_BASELINE.lxOn && lx.send === RUNTIME_BASELINE.lxSend;
+    checks.util_probe = typeof lx.utils.crypto.md5 === 'function' &&
+      typeof lx.utils.crypto.aesEncrypt === 'function' &&
+      typeof lx.utils.crypto.rsaEncrypt === 'function' &&
+      typeof lx.utils.crypto.randomBytes === 'function' &&
+      typeof lx.utils.buffer.from === 'function' && typeof lx.utils.zlib.inflate === 'function';
+    checks.util_md5_mismatch = lx.utils.crypto.md5('lx-runtime-probe') === '558a438bdaf4ccac55ef86a23e65972a';
+    const stack = String((new Error('lx-runtime-probe')).stack || '');
+    checks.stack_anomaly = !/node:vm|node_modules|com\\.oracle\\.truffle|java\\.lang/i.test(stack);
+    checks.node_process = typeof process === 'undefined' ||
+      !process || typeof process.versions !== 'object' || !process.versions.node;
+    checks.deno_bun = typeof Deno === 'undefined' && typeof Bun === 'undefined';
+    checks.cjs_require = typeof require === 'undefined' && typeof __dirname === 'undefined' &&
+      typeof module === 'undefined' && typeof exports === 'undefined';
+    const rawScript = lx.currentScriptInfo && lx.currentScriptInfo.rawScript;
+    checks.code_tamper = typeof rawScript === 'string' &&
+      rawScript === host.__lxScriptRaw() &&
+      lx.utils.crypto.md5(rawScript) === host.__lxScriptMd5Hex();
     const started = performance.now();
     let sample = '';
     for (let i = 0; i < 32; i++) sample = lx.utils.crypto.md5('spw-lx-runtime-probe-' + i);
     const elapsedMs = performance.now() - started;
     checks.timing_debug = Number.isFinite(elapsedMs) && elapsedMs <= 1500;
-    checks.cjs_require = typeof require === 'undefined' && typeof __dirname === 'undefined' &&
-      typeof module === 'undefined' && typeof exports === 'undefined';
+    checks.vm_hash_mismatch = null;
+    const localChecks = Object.keys(checks).filter(key => checks[key] !== null);
+    const localPassed = localChecks.filter(key => checks[key] === true).length;
     return {
       environment: env,
       version: lx && lx.version,
       probeElapsedMs: elapsedMs,
+      rawScriptLength: typeof rawScript === 'string' ? rawScript.length : 0,
       checks,
-      allPassed: Object.keys(checks).every(key => checks[key] === true)
+      localPassed,
+      localTotal: localChecks.length,
+      externalChecks: ['vm_hash_mismatch'],
+      allPassed: localPassed === localChecks.length
     };
   };
+
   globalThis.__lxDispatchRequest = (key, requestJson) => {
     if (typeof requestHandler !== 'function') {
       host.__lxOnResponse(key, false, 'Request event is not defined');

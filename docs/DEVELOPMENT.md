@@ -52,7 +52,7 @@ pwsh -NoProfile -File tools\verify-host.ps1 -RequireCover -RequireLyricsCompat -
 
 ## 宿主能力与降级
 
-音源脚本运行在 JSON 桥接的 GraalJS 沙箱中。`lx-bootstrap.js` 提供桌面端 LX 协议结构、浏览器全局对象与五项运行环境探针；新增协议字段时必须同时增加对应单元测试。
+音源脚本运行在 JSON 桥接的 GraalJS 沙箱中。`lx-bootstrap.js` 提供桌面端 LX 协议结构、浏览器全局对象与 13 项运行环境探针；新增协议字段时必须同时增加对应单元测试。
 
 宿主 Hook 通过 `HostCompatibility` 登记能力状态。新增 Hook 前先确认对应能力 ID、注册入口、失败条件和替代行为。界面入口、工作区、播放、封面、歌词和映射任一 Hook 失败时，插件仍需保留配置页和可诊断的降级入口。
 

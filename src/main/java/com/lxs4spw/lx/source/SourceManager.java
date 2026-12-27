@@ -31,16 +31,19 @@ public final class SourceManager {
                 HostCompatibility.set("source-engine", "LX 音源引擎", HostCompatibility.CapabilityStatus.AVAILABLE, lastLabel);
                 try {
                     JsonObject environment = created.runtimeEnvironmentReport();
+                    int localPassed = (int) JsonUtil.num(environment, "localPassed");
+                    int localTotal = (int) JsonUtil.num(environment, "localTotal");
                     JsonObject checks = JsonUtil.obj(environment, "checks");
-                    List<String> passed = new ArrayList<>();
                     List<String> failed = new ArrayList<>();
-                    for (String id : List.of("lx_structure", "desktop_dom", "invalid_env", "timing_debug", "cjs_require")) {
-                        if (JsonUtil.bool(checks, id, false)) passed.add(id);
-                        else failed.add(id);
+                    for (String id : List.of("lx_structure", "desktop_dom", "invalid_env", "timing_debug", "cjs_require",
+                            "api_hook", "util_probe", "util_md5_mismatch", "stack_anomaly", "node_process", "deno_bun", "code_tamper")) {
+                        if (!JsonUtil.bool(checks, id, false)) failed.add(id);
                     }
                     double elapsed = environment.has("probeElapsedMs") && environment.get("probeElapsedMs").isJsonPrimitive()
                             ? environment.get("probeElapsedMs").getAsDouble() : 0;
-                    String summary = passed.size() + "/5，探针 " + String.format(java.util.Locale.ROOT, "%.1f ms", elapsed)
+                    String summary = "本地 " + localPassed + "/" + localTotal + "，探针 "
+                            + String.format(java.util.Locale.ROOT, "%.1f ms", elapsed)
+                            + "；vm_hash_mismatch 由音源服务端校验"
                             + (failed.isEmpty() ? "" : "；未通过 " + String.join(",", failed));
                     HostCompatibility.set("source-runtime", "LX 运行环境",
                             failed.isEmpty() ? HostCompatibility.CapabilityStatus.AVAILABLE : HostCompatibility.CapabilityStatus.DEGRADED,
