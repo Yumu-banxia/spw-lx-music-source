@@ -318,7 +318,7 @@ public final class DownloadManager {
             }
             if (downloaded <= 0 || !Files.isRegularFile(part)) throw new IOException("下载结果为空");
             String extension = detectExtension(part, contentType, URI.create(url).getPath());
-            String base = sanitizeFileName(task.artist() + " - " + task.title() + " [" + chosen + "]");
+            String base = sanitizeFileName(task.artist() + " - " + task.title());
             Path finalFile = uniqueFinalFile(dir, base, extension, track.id());
             try {
                 Files.move(part, finalFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);

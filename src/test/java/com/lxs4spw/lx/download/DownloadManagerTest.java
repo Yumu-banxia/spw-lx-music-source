@@ -63,6 +63,7 @@ class DownloadManagerTest {
         DownloadTask task = DownloadManager.snapshot().stream().filter(t -> t.trackId().equals(track.id())).findFirst().orElseThrow();
         assertEquals(DownloadTask.Status.COMPLETED, task.status(), task.error());
         assertTrue(task.filePath().endsWith(".flac"));
+        assertEquals("测试歌手 - 测试歌曲.flac", Path.of(task.filePath()).getFileName().toString());
         assertArrayEquals(expected, Files.readAllBytes(Path.of(task.filePath())));
         TrackRecord mapped = TrackStore.get(track.id());
         assertNotNull(mapped);

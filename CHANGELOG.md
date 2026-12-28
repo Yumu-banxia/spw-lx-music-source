@@ -1,7 +1,8 @@
 # 更新日志
 
 ## 0.6.1
-
+- 酷狗音乐搜索结果优先从 `Singers` 数组读取歌手名，空值时回退 `SingerName`
+- 下载文件名移除 `128k`、`320k`、`flac` 等音质后缀，保留曲名与歌手
 - 补齐桌面 DOM 兼容层，向音源暴露 `window`、`document`、`navigator`、`location`、存储、屏幕与高精度 `performance.now()`
 - 实现全部 13 项运行环境检查，其中 12 项由客户端直接验证，`vm_hash_mismatch` 由音源服务端严格校验并通过初始化确认
 - 新增 `api_hook`、`util_probe`、`util_md5_mismatch`、`stack_anomaly`、`node_process`、`deno_bun`、`code_tamper` 检查

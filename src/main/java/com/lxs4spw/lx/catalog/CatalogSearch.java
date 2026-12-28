@@ -133,7 +133,7 @@ public final class CatalogSearch {
         String songName = JsonUtil.str(item, "OriSongName");
         String suffix = JsonUtil.str(item, "Suffix");
         if (!suffix.isBlank()) songName += " " + suffix;
-        JsonObject o = base("kg", decodeName(songName), formatSinger(decodeName(JsonUtil.str(item, "Singers"))),
+        JsonObject o = base("kg", decodeName(songName), formatSinger(decodeName(kgArtistText(item))),
                 decodeName(JsonUtil.str(item, "AlbumName")), formatTime(JsonUtil.num(item, "Duration")),
                 kgCover(JsonUtil.str(item, "Image")));
         o.addProperty("songmid", songmid);
@@ -852,6 +852,37 @@ public final class CatalogSearch {
         o.add("_types", typeMap);
     }
 
+    static String kgArtistText(JsonObject item) {
+        List<String> names = new ArrayList<>();
+        JsonElement singersElement = item == null ? null : item.get("Singers");
+        if (singersElement != null && singersElement.isJsonArray()) {
+            for (JsonElement singer : singersElement.getAsJsonArray()) {
+                String name = "";
+                if (singer.isJsonObject()) {
+                    JsonObject object = singer.getAsJsonObject();
+                    for (String key : List.of("Name", "SingerName", "name", "singerName")) {
+                        name = JsonUtil.str(object, key);
+                        if (!name.isBlank()) break;
+                    }
+                } else if (singer.isJsonPrimitive()) {
+                    name = singer.getAsString();
+                }
+                name = name == null ? "" : name.trim();
+                if (!name.isBlank() && !names.contains(name)) names.add(name);
+            }
+        }
+        if (names.isEmpty() && singersElement != null && singersElement.isJsonPrimitive()) {
+            String name = singersElement.getAsString().trim();
+            if (!name.isBlank()) names.add(name);
+        }
+        if (names.isEmpty() && item != null) {
+            for (String key : List.of("SingerName", "Singer", "SingerNames")) {
+                String name = JsonUtil.str(item, key).trim();
+                if (!name.isBlank()) { names.add(name); break; }
+            }
+        }
+        return String.join("、", names);
+    }
     private static String formatSinger(String singer) {
         return singer == null ? "" : singer.replace("&", "、").replace(";", "、").trim();
     }
