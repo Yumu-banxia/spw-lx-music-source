@@ -1,6 +1,8 @@
 # 更新日志
 
 ## 0.6.1
+- 下载设置新增文件名模板，支持 `{artist}`、`{title}`、`{album}`、`{quality}`、`{platform}`、`{source}` 变量
+- 平台歌单导入新增自动识别、分享文案 URL 提取和移动版、桌面版、短链接解析，酷狗歌单歌手支持数组解析
 - 酷狗音乐搜索结果优先从 `Singers` 数组读取歌手名，空值时回退 `SingerName`
 - 下载文件名移除 `128k`、`320k`、`flac` 等音质后缀，保留曲名与歌手
 - 补齐桌面 DOM 兼容层，向音源暴露 `window`、`document`、`navigator`、`location`、存储、屏幕与高精度 `performance.now()`

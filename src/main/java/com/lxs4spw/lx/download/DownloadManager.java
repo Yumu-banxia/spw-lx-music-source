@@ -6,6 +6,7 @@ import com.lxs4spw.lx.core.ConfigStore;
 import com.lxs4spw.lx.core.JsonUtil;
 import com.lxs4spw.lx.core.DataPaths;
 import com.lxs4spw.lx.core.Log;
+import com.lxs4spw.lx.library.CatalogPlatforms;
 import com.lxs4spw.lx.library.MappingService;
 import com.lxs4spw.lx.library.TrackRecord;
 import com.lxs4spw.lx.library.TrackStore;
@@ -23,7 +24,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -318,7 +318,7 @@ public final class DownloadManager {
             }
             if (downloaded <= 0 || !Files.isRegularFile(part)) throw new IOException("下载结果为空");
             String extension = detectExtension(part, contentType, URI.create(url).getPath());
-            String base = sanitizeFileName(task.artist() + " - " + task.title());
+            String base = renderDownloadFileName(track, chosen);
             Path finalFile = uniqueFinalFile(dir, base, extension, track.id());
             try {
                 Files.move(part, finalFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
@@ -439,6 +439,30 @@ public final class DownloadManager {
             } catch (Throwable ignored) { }
         }
         return candidate;
+    }
+    static String renderDownloadFileName(TrackRecord track, String chosenQuality) {
+        String pattern = ConfigStore.getString("downloads.json", "fileNamePattern", "{artist} - {title}");
+        return renderDownloadFileName(track, chosenQuality, pattern);
+    }
+
+    static String renderDownloadFileName(TrackRecord track, String chosenQuality, String pattern) {
+        String template = pattern == null || pattern.isBlank() ? "{artist} - {title}" : pattern.trim();
+        String artist = track == null || track.artist().isBlank() ? "未知艺术家" : track.artist();
+        String title = track == null || track.title().isBlank() ? "未知曲目" : track.title();
+        String album = track == null || track.album().isBlank() ? "未知专辑" : track.album();
+        String quality = chosenQuality == null ? "" : chosenQuality.trim();
+        String platformCode = track == null ? "" : track.platform();
+        String platformName = CatalogPlatforms.displayName(platformCode);
+        String rendered = template
+                .replace("{artist}", artist)
+                .replace("{title}", title)
+                .replace("{album}", album)
+                .replace("{quality}", quality)
+                .replace("{platform}", platformName)
+                .replace("{source}", platformCode);
+        rendered = rendered.replaceAll("\\s+", " ").trim();
+        if (rendered.isBlank()) rendered = artist + " - " + title;
+        return sanitizeFileName(rendered);
     }
     private static String sanitizeFileName(String value) {
         String name = value == null ? "未知曲目" : value;

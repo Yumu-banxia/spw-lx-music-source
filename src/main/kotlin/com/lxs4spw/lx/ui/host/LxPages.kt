@@ -395,6 +395,19 @@ private fun LxDownloadPage(session: LxWorkspaceSession) {
                 enabled = state.selectedDownloadIds.isNotEmpty())
             LxButton("清理已结束任务", session::clearFinishedDownloads, glyph = LxGlyph.Trash)
         }
+        ItemContainer {
+            LxTextInput(
+                "下载文件名模板",
+                state.downloadNamePattern,
+                state::updateDownloadNamePattern,
+                "{artist} - {title}",
+            )
+            Text(
+                "变量：{artist}、{title}、{album}、{quality}、{platform}、{source}。文件名中的非法路径字符会自动替换。",
+                color = SaltTheme.colors.subText,
+                style = SaltTheme.textStyles.sub,
+            )
+        }
         LxSection {
             if (state.downloads.isEmpty()) {
                 ItemContainer { LxEmptyState("暂无下载任务", "从搜索、歌单或曲库页面创建下载后，进度会显示在这里。", LxGlyph.Download) }
@@ -579,14 +592,14 @@ private fun LxConfirmDialog(request: ConfirmRequest, dismiss: () -> Unit) {
 @Suppress("DEPRECATION")
 @Composable
 private fun LxPlatformPlaylistDialog(session: LxWorkspaceSession) {
-    var platform by remember { mutableStateOf("wy") }
+    var platform by remember { mutableStateOf("auto") }
     var link by remember { mutableStateOf("") }
     fun close() { session.state.platformPlaylistDialog = false }
     BasicDialog(onDismissRequest = ::close) {
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("导入平台歌单", style = SaltTheme.textStyles.largeTitle)
             Text(
-                "粘贴 LX Music 支持的平台分享链接或歌单 ID。导入过程会读取整张歌单并生成 SPW 曲目与歌单映射。",
+                "粘贴 LX Music 支持的平台分享文案、分享链接或歌单 ID。选择自动识别时按链接域名判断平台。",
                 color = SaltTheme.colors.subText,
                 style = SaltTheme.textStyles.sub,
             )
@@ -594,13 +607,14 @@ private fun LxPlatformPlaylistDialog(session: LxWorkspaceSession) {
                 "歌单平台",
                 platform,
                 listOf(
-                    "网易云音乐" to "wy", "QQ 音乐" to "tx", "酷我音乐" to "kw",
+                    "自动识别" to "auto", "网易云音乐" to "wy", "QQ 音乐" to "tx",
+                    "酷我音乐" to "kw",
                     "酷狗音乐" to "kg", "咪咕音乐" to "mg",
                 ),
             ) { platform = it }
             LxTextInput("分享链接或歌单 ID", link, { link = it }, "粘贴歌单分享链接，或直接填写歌单 ID")
             Text(
-                "酷狗支持普通版精选集链接、special/single 链接或 id_ 歌单 ID；网易云私人歌单可在链接后追加 ###MUSIC_U token。",
+                "支持各平台移动版、桌面版和短链接。酷狗支持精选集、collection_ 与 id_ 标识；网易云私人歌单可在链接后追加 ###MUSIC_U token。",
                 color = SaltTheme.colors.subText,
                 style = SaltTheme.textStyles.sub,
             )
@@ -619,7 +633,7 @@ private fun LxPlatformPlaylistDialog(session: LxWorkspaceSession) {
 @Composable
 private fun LxTextPlaylistDialog(session: LxWorkspaceSession) {
     var name by remember { mutableStateOf("文本歌单") }
-    var platform by remember { mutableStateOf("wy") }
+    var platform by remember { mutableStateOf("auto") }
     var content by remember { mutableStateOf("") }
     fun close() { session.state.textPlaylistDialog = false }
     BasicDialog(onDismissRequest = ::close) {

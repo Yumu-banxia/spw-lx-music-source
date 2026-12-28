@@ -192,6 +192,12 @@
           "default_value": ""
         },
         {
+          "type": "edittext",
+          "key": "fileNamePattern",
+          "title": "下载文件名模板",
+          "summary": "支持 {artist}、{title}、{album}、{quality}、{platform}、{source}；留空回退为 {artist} - {title}",
+          "default_value": "{artist} - {title}"
+        },        {
           "type": "list",
           "key": "quality",
           "title": "默认下载音质",

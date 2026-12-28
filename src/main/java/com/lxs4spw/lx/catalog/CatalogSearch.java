@@ -337,6 +337,7 @@ public final class CatalogSearch {
     private static final Pattern KG_SPECIAL_ID = Pattern.compile("(?:special/single/|single/)(\\d+)");
     private static final Pattern KG_COLLECTION = Pattern.compile("(collection_[0-9A-Za-z]+_[0-9A-Za-z]+_[0-9A-Za-z]+_[0-9A-Za-z]+)");
     private static final Pattern HTML_TITLE = Pattern.compile("<title>(.*?)</title>", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern SHARE_URL = Pattern.compile("https?://[^\\s<>\"'，。；、）】)\\]]+", Pattern.CASE_INSENSITIVE);
 
     /**
      * 读取 LX Music 支持的平台分享歌单。input 可以是平台歌单 ID、分享链接，
@@ -346,7 +347,11 @@ public final class CatalogSearch {
         String source = platform == null ? "" : platform.trim().toLowerCase();
         String text = input == null ? "" : input.trim();
         if (text.isEmpty()) throw new IllegalArgumentException("歌单链接或歌单 ID 为空");
-        if (!CatalogPlatforms.isSupported(source)) throw new IllegalArgumentException("不支持的平台：" + source);
+        if (source.isBlank() || "auto".equals(source)) source = detectPlaylistPlatform(text);
+        if (!CatalogPlatforms.isSupported(source)) {
+            throw new IllegalArgumentException("无法识别歌单平台，请粘贴受支持的分享链接或手动选择平台");
+        }
+        text = extractPlaylistInput(text, source);
         int limit = Math.max(1, Math.min(maxTracks <= 0 ? MAX_PLAYLIST_TRACKS : maxTracks, MAX_PLAYLIST_TRACKS));
         PlaylistData data = switch (source) {
             case "kw" -> kwPlaylist(text, limit);
@@ -376,6 +381,11 @@ public final class CatalogSearch {
     }
     private static PlaylistData kwPlaylist(String input, int maxTracks) throws Exception {
         String id = playlistId(input, KW_PLAYLIST_ID, KW_QUERY_ID);
+        if (id.isBlank() && input.startsWith("http")) {
+            TextResponse redirect = requestText("GET", input, Map.of("User-Agent", "Mozilla/5.0"));
+            id = playlistId(redirect.finalUrl(), KW_PLAYLIST_ID, KW_QUERY_ID);
+            if (id.isBlank()) id = playlistId(redirect.text(), KW_PLAYLIST_ID, KW_QUERY_ID);
+        }
         if (id.isBlank()) throw new IllegalArgumentException("无法识别酷我歌单链接或 ID");
 
         List<JsonObject> songs = new ArrayList<>();
@@ -429,6 +439,11 @@ public final class CatalogSearch {
 
     private static PlaylistData txPlaylist(String input, int maxTracks) throws Exception {
         String id = playlistId(input, TX_PLAYLIST_ID, TX_DISSTID);
+        if (id.isBlank() && input.startsWith("http")) {
+            TextResponse redirect = requestText("GET", input, Map.of("User-Agent", "Mozilla/5.0"));
+            id = playlistId(redirect.finalUrl(), TX_PLAYLIST_ID, TX_DISSTID);
+            if (id.isBlank()) id = playlistId(redirect.text(), TX_PLAYLIST_ID, TX_DISSTID);
+        }
         if (id.isBlank()) throw new IllegalArgumentException("无法识别 QQ 音乐歌单链接或 ID");
         String url = "https://c.y.qq.com/qzone/fcg-bin/fcg_ucc_getcdinfo_byids_cp.fcg?type=1&json=1&utf8=1"
                 + "&onlysong=0&new_format=1&disstid=" + enc(id)
@@ -526,6 +541,11 @@ public final class CatalogSearch {
             text = text.substring(0, tokenAt).trim();
         }
         String id = playlistId(text, WY_PLAYLIST_ID, Pattern.compile("[?&]id=(\\d+)"));
+        if (id.isBlank() && text.startsWith("http")) {
+            TextResponse redirect = requestText("GET", text, Map.of("User-Agent", "Mozilla/5.0"));
+            id = playlistId(redirect.finalUrl(), WY_PLAYLIST_ID, Pattern.compile("[?&]id=(\\d+)"));
+            if (id.isBlank()) id = playlistId(redirect.text(), WY_PLAYLIST_ID, Pattern.compile("[?&]id=(\\d+)"));
+        }
         if (id.isBlank()) throw new IllegalArgumentException("无法识别网易云歌单链接或 ID");
         JsonObject body = requestJson("POST", "https://music.163.com/api/v6/playlist/detail",
                 "id=" + enc(id) + "&n=" + maxTracks + "&s=8",
@@ -680,8 +700,9 @@ public final class CatalogSearch {
             String id = findGroup(input, KG_SPECIAL_ID);
             if (id.isBlank() && input.matches("id_\\d+")) id = input.substring(3);
             if (id.isBlank() && input.matches("\\d+")) id = input;
-            if (id.isBlank()) throw new IllegalArgumentException("无法识别酷狗歌单链接或 ID");
-            pageUrl = "https://www.kugou.com/yy/special/single/" + id + ".html";
+            if (!id.isBlank()) pageUrl = "https://www.kugou.com/yy/special/single/" + id + ".html";
+            else if (input.startsWith("http")) pageUrl = input;
+            else throw new IllegalArgumentException("无法识别酷狗歌单链接或 ID");
         }
         if (!pageUrl.isBlank() && (pageUrl.startsWith("http") || collectionId.isBlank())) {
             TextResponse page = requestText("GET", pageUrl, Map.of(
@@ -718,6 +739,25 @@ public final class CatalogSearch {
         return new PlaylistData(collectionId, firstNonBlank(title, "酷狗歌单 " + collectionId), "", songs);
     }
 
+    static String kgPlaylistArtist(JsonObject item) {
+        List<String> names = new ArrayList<>();
+        JsonElement singers = item == null ? null : item.get("singerinfo");
+        if (singers != null && singers.isJsonArray()) {
+            for (JsonElement element : singers.getAsJsonArray()) {
+                if (!element.isJsonObject()) continue;
+                String name = JsonUtil.str(element.getAsJsonObject(), "name").trim();
+                if (!name.isBlank() && !names.contains(name)) names.add(name);
+            }
+        } else if (singers != null && singers.isJsonObject()) {
+            String name = JsonUtil.str(singers.getAsJsonObject(), "name").trim();
+            if (!name.isBlank()) names.add(name);
+        }
+        if (names.isEmpty() && item != null) {
+            String name = JsonUtil.str(item, "singername").trim();
+            if (!name.isBlank()) names.add(name);
+        }
+        return String.join("、", names);
+    }
     private static void addKgPlaylistSong(List<JsonObject> out, JsonObject item) {
         String hash = JsonUtil.str(item, "hash");
         String songmid = JsonUtil.str(item, "audio_id");
@@ -726,9 +766,8 @@ public final class CatalogSearch {
             Log.d(TAG, "跳过酷狗歌单曲目：hash 或 audio_id 为空");
             return;
         }
-        JsonObject singer = JsonUtil.obj(item, "singerinfo");
         JsonObject album = JsonUtil.obj(item, "albuminfo");
-        String artist = singer == null ? "" : JsonUtil.str(singer, "name");
+        String artist = kgPlaylistArtist(item);
         String rawName = JsonUtil.str(item, "name");
         String title = rawName;
         if (!artist.isBlank() && rawName.startsWith(artist + " - ")) title = rawName.substring(artist.length() + 3);
@@ -762,6 +801,35 @@ public final class CatalogSearch {
         out.add(o);
     }
 
+    public static String detectPlaylistPlatform(String input) {
+        String text = input == null ? "" : input.trim().toLowerCase(java.util.Locale.ROOT);
+        if (text.isBlank()) return "";
+        if (text.contains("kuwo.cn") || text.contains("酷我")) return "kw";
+        if (text.contains("kugou.com") || text.contains("酷狗") || text.contains("collection_")
+                || text.matches("id_\\d+")) return "kg";
+        if (text.contains("y.qq.com") || text.contains("qq.com") || text.contains("qq 音乐") || text.contains("qq音乐")) return "tx";
+        if (text.contains("music.163.com") || text.contains("163cn.tv") || text.contains("网易云")) return "wy";
+        if (text.contains("migu.cn") || text.contains("咪咕")) return "mg";
+        return "";
+    }
+
+    static String extractPlaylistInput(String input, String source) {
+        String text = input == null ? "" : input.trim();
+        String token = "";
+        if ("wy".equals(source)) {
+            int tokenAt = text.indexOf("###");
+            if (tokenAt >= 0) {
+                token = text.substring(tokenAt + 3).trim();
+                text = text.substring(0, tokenAt).trim();
+            }
+        }
+        Matcher url = SHARE_URL.matcher(text);
+        if (url.find()) {
+            String found = url.group().replaceAll("[,，。;；、)）\\]}】>]+$", "");
+            if (!found.isBlank()) text = found;
+        }
+        return token.isBlank() ? text : text + "###" + token;
+    }
     private static String playlistId(String input, Pattern first, Pattern second) {
         String text = input == null ? "" : input.trim();
         if (text.matches("\\d+")) return text;

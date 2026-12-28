@@ -98,6 +98,7 @@ internal class LxUiState {
     var selectedDownloadIds by mutableStateOf<Set<String>>(emptySet())
     var downloadBusy by mutableStateOf(false)
     var downloadStatus by mutableStateOf("下载任务队列")
+    var downloadNamePattern by mutableStateOf(ConfigStore.getString("downloads.json", "fileNamePattern", "{artist} - {title}"))
 
     var libraryTracks by mutableStateOf<List<TrackRecord>>(emptyList())
     var selectedLibraryIds by mutableStateOf<Set<String>>(emptySet())
@@ -122,6 +123,11 @@ internal class LxUiState {
                 PlaylistDetailState(playlist, playlist.trackIds().mapNotNull(TrackStore::get))
             }
         }
+    }
+
+    fun updateDownloadNamePattern(value: String) {
+        downloadNamePattern = value
+        ConfigStore.setString("downloads.json", "fileNamePattern", value)
     }
 
     fun refreshDownloads() {

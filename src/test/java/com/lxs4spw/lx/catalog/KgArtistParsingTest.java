@@ -38,4 +38,17 @@ class KgArtistParsingTest {
 
         assertEquals("甲;乙", CatalogSearch.kgArtistText(item));
     }
-}
+    @Test
+    void buildsPlaylistArtistsFromSingerInfoArray() {
+        JsonObject item = new JsonObject();
+        JsonArray singers = new JsonArray();
+        JsonObject first = new JsonObject();
+        first.addProperty("name", "甲");
+        JsonObject second = new JsonObject();
+        second.addProperty("name", "乙");
+        singers.add(first);
+        singers.add(second);
+        item.add("singerinfo", singers);
+
+        assertEquals("甲、乙", CatalogSearch.kgPlaylistArtist(item));
+    }}

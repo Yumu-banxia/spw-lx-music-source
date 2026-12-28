@@ -123,4 +123,20 @@ class DownloadManagerTest {
         DownloadTask task = DownloadManager.snapshot().stream().filter(t -> t.id().equals("dl-restore")).findFirst().orElseThrow();
         assertEquals(DownloadTask.Status.COMPLETED, task.status(), task.error());
         assertArrayEquals(expected, Files.readAllBytes(Path.of(task.filePath())));
+    }    @Test
+    void rendersConfiguredFileNamePattern() {
+        JsonObject old = new JsonObject();
+        old.addProperty("source", "kg");
+        old.addProperty("songmid", "abc");
+        old.addProperty("name", "测试歌曲");
+        old.addProperty("singer", "测试歌手");
+        old.addProperty("albumName", "测试专辑");
+        old.addProperty("interval", "03:00");
+        old.add("_types", new JsonObject());
+        TrackRecord track = TrackRecord.fromOldMusicInfo(old);
+
+        assertEquals("测试歌手 - 测试歌曲", DownloadManager.renderDownloadFileName(track, "320k", "{artist} - {title}"));
+        assertEquals("测试歌曲 [320k] - 测试歌手", DownloadManager.renderDownloadFileName(track, "320k", "{title} [{quality}] - {artist}"));
+        assertEquals("酷狗音乐 - 测试专辑 - 测试歌曲", DownloadManager.renderDownloadFileName(track, "flac", "{platform} - {album} - {title}"));
+        assertEquals("测试歌手 _ 测试歌曲", DownloadManager.renderDownloadFileName(track, "128k", "{artist} / {title}"));
     }}
