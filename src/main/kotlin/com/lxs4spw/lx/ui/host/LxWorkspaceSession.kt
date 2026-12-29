@@ -18,7 +18,6 @@ import com.lxs4spw.lx.library.TrackRecord
 import com.lxs4spw.lx.library.TrackStore
 import com.lxs4spw.lx.source.SourceManager
 import com.lxs4spw.lx.stream.StreamServer
-import com.xuncorp.spw.workshop.api.WorkshopApi
 import java.awt.Desktop
 import java.awt.EventQueue
 import java.awt.FileDialog
@@ -522,6 +521,7 @@ internal class LxWorkspaceSession : AutoCloseable {
             setBusy = { state.libraryBusy = it },
             setStatus = { state.libraryStatus = it },
             busyText = "正在同步曲目与歌单映射…",
+            failurePrefix = "同步映射失败",
             action = {
                 val result = MappingService.syncNow()
                 if (!result.ok()) throw IllegalStateException(result.summary())
@@ -567,6 +567,7 @@ internal class LxWorkspaceSession : AutoCloseable {
             setBusy = { state.libraryBusy = it },
             setStatus = { state.libraryStatus = it },
             busyText = "正在移除曲目映射…",
+            failurePrefix = "移除映射失败",
             action = {
                 selected.forEach {
                     PlaylistStore.removeTrackFromAll(it.id())
@@ -598,6 +599,7 @@ internal class LxWorkspaceSession : AutoCloseable {
             setBusy = { state.libraryBusy = it },
             setStatus = { state.libraryStatus = it },
             busyText = "正在清空曲库映射…",
+            failurePrefix = "清空映射失败",
             action = {
                 val result = MappingService.clearAllMappings()
                 if (!result.ok()) throw IllegalStateException(result.summary())
@@ -658,6 +660,7 @@ internal class LxWorkspaceSession : AutoCloseable {
         busyText: String,
         action: () -> String,
         after: () -> Unit = {},
+        failurePrefix: String = "操作失败",
     ) {
         setBusy(true)
         setStatus(busyText)
@@ -671,18 +674,13 @@ internal class LxWorkspaceSession : AutoCloseable {
                 }
             } catch (t: Throwable) {
                 Log.w("host-ui", "界面操作失败：$busyText", t)
-                val message = "操作失败：${brief(t)}"
+                val message = "$failurePrefix：${brief(t)}"
                 EventQueue.invokeLater {
                     setBusy(false)
                     setStatus(message)
-                    toast(message, WorkshopApi.Ui.ToastType.Error)
                 }
             }
         }
-    }
-
-    private fun toast(message: String, type: WorkshopApi.Ui.ToastType) {
-        runCatching { WorkshopApi.ui.toast(message, type) }
     }
 
     override fun close() {

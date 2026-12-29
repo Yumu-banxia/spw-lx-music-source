@@ -161,6 +161,14 @@ public final class Library {
         }
     }
 
+    /** 在删除同步曲目前清理保留歌单中指向已移除曲目的关联。 */
+    static void removeStaleMappingLinks(HostDb.Sql sql, String keepTracks, String keepPlaylists) throws Exception {
+        sql.execUpdate("DELETE FROM PlaylistTrack WHERE playlistId GLOB ?"
+                + " AND playlistId NOT IN (SELECT id FROM " + keepPlaylists + ")", PLAYLIST_PREFIX + "*");
+        sql.execUpdate("DELETE FROM PlaylistTrack WHERE syncTrackId GLOB ?"
+                + " AND syncTrackId NOT IN (SELECT id FROM " + keepTracks + ")", ID_PREFIX + "*");
+    }
+
     private static WriteResult syncOn(
             HostDb.Sql sql, Map<String, PreparedTrack> tracks, List<PlaylistRecord> playlists, String baseUrl) throws Exception {
         long now = System.currentTimeMillis();
@@ -197,7 +205,7 @@ public final class Library {
                         if (artist != null && !artist.isBlank()) removedArtists.add(artist);
                     });
 
-            sql.execUpdate("DELETE FROM PlaylistTrack WHERE playlistId GLOB ? AND playlistId NOT IN (SELECT id FROM " + keepPlaylists + ")", PLAYLIST_PREFIX + "*");
+            removeStaleMappingLinks(sql, keepTracks, keepPlaylists);
             sql.execUpdate("DELETE FROM Playlist WHERE id GLOB ? AND id NOT IN (SELECT id FROM " + keepPlaylists + ")", PLAYLIST_PREFIX + "*");
             sql.execUpdate("DELETE FROM SyncTrack WHERE id GLOB ? AND id NOT IN (SELECT id FROM " + keepTracks + ")"
                     + " AND NOT EXISTS (SELECT 1 FROM PlaylistTrack pt WHERE pt.syncTrackId=SyncTrack.id)", ID_PREFIX + "*");

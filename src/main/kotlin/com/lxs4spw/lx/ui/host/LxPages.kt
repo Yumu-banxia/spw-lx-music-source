@@ -459,7 +459,11 @@ private fun LxDownloadPage(session: LxWorkspaceSession) {
 private fun LxLibraryPage(session: LxWorkspaceSession) {
     val state = session.state
     val visible = state.visibleLibraryTracks()
-    LxPageLayout(state.libraryStatus, false) {
+    val statusError = state.libraryStatus.startsWith("操作失败") ||
+        state.libraryStatus.startsWith("同步映射失败") ||
+        state.libraryStatus.startsWith("移除映射失败") ||
+        state.libraryStatus.startsWith("清空映射失败")
+    LxPageLayout(state.libraryStatus, statusError) {
         LxSectionTitle("曲库映射", state.libraryStatus)
         LxTextInput("筛选曲目", state.libraryFilter, { state.libraryFilter = it }, "曲名、歌手或专辑")
         LxSelect(
