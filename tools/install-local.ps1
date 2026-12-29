@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $pluginId = 'com.lxs4spw.lx.source'
-$pluginVersion = '0.6.2'
+$pluginVersion = '0.6.3'
 $artifact = Get-ChildItem -LiteralPath (Join-Path $root 'build\libs') -Filter '*.spmod' -File |
     Where-Object { $_.Name -like "plugin-$pluginId-$pluginVersion.spmod" } |
     Select-Object -First 1

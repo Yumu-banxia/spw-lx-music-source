@@ -169,6 +169,21 @@ public final class Library {
                 + " AND syncTrackId NOT IN (SELECT id FROM " + keepTracks + ")", ID_PREFIX + "*");
     }
 
+    /**
+     * 删除已经没有歌单或播放记录引用的同步曲目。
+     *
+     * <p>{@code Listen} 对 {@code SyncTrack} 使用 ON DELETE RESTRICT。播放过曲目后直接删除
+     * {@code SyncTrack} 会触发外键失败；保留该同步行可维持播放历史，删除 {@code Track} 时宿主的
+     * ON DELETE SET NULL 会清空它持有的曲目引用。
+     */
+    static int deleteUnreferencedSyncTracks(HostDb.Sql sql, String selection, Object... args) throws Exception {
+        return sql.execUpdate("DELETE FROM SyncTrack WHERE " + selection
+                + " AND NOT EXISTS (SELECT 1 FROM PlaylistTrack pt"
+                + " WHERE pt.scopeId=SyncTrack.scopeId AND pt.syncTrackId=SyncTrack.id)"
+                + " AND NOT EXISTS (SELECT 1 FROM Listen l"
+                + " WHERE l.scopeId=SyncTrack.scopeId AND l.syncTrackId=SyncTrack.id)", args);
+    }
+
     private static WriteResult syncOn(
             HostDb.Sql sql, Map<String, PreparedTrack> tracks, List<PlaylistRecord> playlists, String baseUrl) throws Exception {
         long now = System.currentTimeMillis();
@@ -207,8 +222,8 @@ public final class Library {
 
             removeStaleMappingLinks(sql, keepTracks, keepPlaylists);
             sql.execUpdate("DELETE FROM Playlist WHERE id GLOB ? AND id NOT IN (SELECT id FROM " + keepPlaylists + ")", PLAYLIST_PREFIX + "*");
-            sql.execUpdate("DELETE FROM SyncTrack WHERE id GLOB ? AND id NOT IN (SELECT id FROM " + keepTracks + ")"
-                    + " AND NOT EXISTS (SELECT 1 FROM PlaylistTrack pt WHERE pt.syncTrackId=SyncTrack.id)", ID_PREFIX + "*");
+            deleteUnreferencedSyncTracks(sql,
+                    "id GLOB ? AND id NOT IN (SELECT id FROM " + keepTracks + ")", ID_PREFIX + "*");
             sql.execUpdate("DELETE FROM TrackArtist WHERE trackId GLOB ? AND trackId NOT IN (SELECT id FROM " + keepTracks + ")", ID_PREFIX + "*");
             sql.execUpdate("DELETE FROM Track WHERE id GLOB ? AND id NOT IN (SELECT id FROM " + keepTracks + ")", ID_PREFIX + "*");
 
@@ -395,7 +410,7 @@ public final class Library {
                 int links = sql.execUpdate("DELETE FROM PlaylistTrack WHERE playlistId GLOB ?", PLAYLIST_PREFIX + "*");
                 sql.execUpdate("DELETE FROM PlaylistTrack WHERE syncTrackId GLOB ?", ID_PREFIX + "*");
                 int playlists = sql.execUpdate("DELETE FROM Playlist WHERE id GLOB ?", PLAYLIST_PREFIX + "*");
-                sql.execUpdate("DELETE FROM SyncTrack WHERE id GLOB ? AND scopeId='local'", ID_PREFIX + "*");
+                deleteUnreferencedSyncTracks(sql, "id GLOB ? AND scopeId='local'", ID_PREFIX + "*");
                 sql.execUpdate("DELETE FROM TrackArtist WHERE trackId GLOB ?", ID_PREFIX + "*");
                 int tracks = sql.execUpdate("DELETE FROM Track WHERE id GLOB ?", ID_PREFIX + "*");
                 int albums = sql.execUpdate(CLEAN_ORPHAN_ALBUMS);

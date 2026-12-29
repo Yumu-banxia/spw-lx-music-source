@@ -9,7 +9,7 @@ plugins {
 }
 
 group = "com.lxs4spw.lx"
-version = "0.6.2"
+version = "0.6.3"
 
 java {
     sourceCompatibility = JavaVersion.VERSION_25
