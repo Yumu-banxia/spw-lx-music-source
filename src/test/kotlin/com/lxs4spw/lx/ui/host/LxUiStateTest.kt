@@ -40,6 +40,19 @@ class LxUiStateTest {
     }
 
     @Test
+    fun rowFocusDoesNotChangeSearchSelection() {
+        val workspace = LxWorkspace()
+        try {
+            workspace.session.state.selectedSearchIds = setOf("selected")
+            workspace.session.focusSearchTrack("focused")
+            assertEquals(setOf("selected"), workspace.session.state.selectedSearchIds)
+            assertEquals("focused", workspace.session.state.searchFocusedTrackId)
+        } finally {
+            workspace.close()
+        }
+    }
+
+    @Test
     fun pagesExposeExpectedHostNavigation() {
         assertEquals(listOf("音源", "搜索", "歌单", "下载", "曲库"), LxPage.entries.map { it.title })
         HostCompatibility.start("1.20.0-test")

@@ -9,6 +9,7 @@ import com.lxs4spw.lx.download.DownloadTask
 import com.lxs4spw.lx.host.HostQueue
 import com.lxs4spw.lx.host.HostCompatibility
 import com.lxs4spw.lx.library.CatalogPlatforms
+import com.lxs4spw.lx.library.ImportTargetPlanner
 import com.lxs4spw.lx.library.MappingService
 import com.lxs4spw.lx.library.PlaylistAutoSync
 import com.lxs4spw.lx.library.PlaylistImporter
@@ -167,16 +168,79 @@ internal class LxWorkspaceSession : AutoCloseable {
             after = {
                 state.searchResults = found
                 state.selectedSearchIds = emptySet()
+                state.searchFocusedTrackId = null
+                state.searchActiveTrackId = null
             },
         )
     }
 
+    fun focusSearchTrack(trackId: String) {
+        state.searchFocusedTrackId = trackId
+    }
+
     fun toggleSearch(trackId: String) {
         state.selectedSearchIds = toggle(state.selectedSearchIds, trackId)
+        state.searchFocusedTrackId = trackId
+    }
+
+    fun playSearchTrack(track: TrackRecord) {
+        if (state.searchBusy) return
+        if (state.searchActiveTrackId == track.id()) {
+            state.searchStatus = "正在试听：${track.title()}"
+            return
+        }
+        execute(
+            setBusy = { state.searchBusy = it },
+            setStatus = { state.searchStatus = it },
+            busyText = "正在提交试听队列…",
+            failurePrefix = "试听失败",
+            action = {
+                TrackStore.putAll(listOf(track))
+                HostQueue.replaceQueue(listOf(track), 0)
+                "已提交试听：${track.title()}"
+            },
+            after = { state.searchActiveTrackId = track.id() },
+        )
+    }
+
+    fun downloadSearchTrack(track: TrackRecord) {
+        if (track.qualityMap().entrySet().isEmpty()) {
+            state.searchStatus = "该曲目没有可用下载音质"
+            return
+        }
+        val quality = state.searchQuality
+        ConfigStore.setString("downloads.json", "quality", quality)
+        execute(
+            setBusy = { state.searchBusy = it },
+            setStatus = { state.searchStatus = it },
+            busyText = "正在创建下载任务…",
+            failurePrefix = "下载失败",
+            action = {
+                val tasks = DownloadManager.enqueue(listOf(track), quality)
+                "已创建 ${tasks.size} 个下载任务，可在“下载”页查看进度"
+            },
+            after = { state.refreshDownloads() },
+        )
+    }
+
+    fun importSearchTrack(track: TrackRecord) {
+        requestSearchImport(listOf(track))
+    }
+
+    fun copySearchTitle(track: TrackRecord) {
+        copySearchText(track.title(), "曲名")
+    }
+
+    fun copySearchArtist(track: TrackRecord) {
+        copySearchText(track.artist(), "歌手")
     }
 
     fun selectAllSearch() {
         state.selectedSearchIds = state.searchResults.map { it.id() }.toSet()
+    }
+
+    fun clearSearchSelection() {
+        state.selectedSearchIds = emptySet()
     }
 
     fun playSearchSelection() {
@@ -194,6 +258,7 @@ internal class LxWorkspaceSession : AutoCloseable {
                 HostQueue.replaceQueue(selected, 0)
                 "已提交试听：${selected.first().title()}"
             },
+            after = { state.searchActiveTrackId = selected.first().id() },
         )
     }
 
@@ -203,20 +268,7 @@ internal class LxWorkspaceSession : AutoCloseable {
             state.searchStatus = "请先选择曲目"
             return
         }
-        val query = state.searchQuery.trim().ifEmpty { "手动选择" }
-        execute(
-            setBusy = { state.searchBusy = it },
-            setStatus = { state.searchStatus = it },
-            busyText = "正在写入曲库映射…",
-            action = {
-                val saved = TrackStore.putAll(selected)
-                PlaylistStore.upsert(PlaylistRecord.search(query, saved.map { it.id() }))
-                val result = MappingService.syncNow()
-                if (!result.ok()) throw IllegalStateException(result.summary())
-                "已导入 ${saved.size} 首曲目"
-            },
-            after = { state.refreshLibrary() },
-        )
+        requestSearchImport(selected)
     }
 
     fun downloadSearchSelection() {
@@ -308,22 +360,133 @@ internal class LxWorkspaceSession : AutoCloseable {
             state.playlistStatus = "请填写平台歌单链接或歌单 ID"
             return
         }
+        var imported: PlaylistImporter.ImportResult? = null
         execute(
             setBusy = { state.playlistBusy = it },
             setStatus = { state.playlistStatus = it },
             busyText = "正在读取平台歌单并映射曲目…",
+            failurePrefix = "平台歌单读取失败",
             action = {
                 val result = CatalogSearch.playlist(platform, link.trim(), 5000)
-                val imported = PlaylistImporter.importPlatformPlaylist(result)
-                val write = PlaylistImporter.apply(imported)
-                if (!write.ok()) throw IllegalStateException(write.summary())
-                "${result.summary()}；${write.summary()}"
+                val converted = PlaylistImporter.importPlatformPlaylist(result)
+                if (converted.tracks().isEmpty()) {
+                    throw IllegalStateException("平台歌单没有可用曲目")
+                }
+                imported = converted
+                "${result.summary()}；读取完成，请选择目标歌单"
+            },
+            after = {
+                state.refreshPlaylists()
+                imported?.let(::requestPlatformImport)
+            },
+        )
+    }
+
+    fun confirmImportTarget(targetId: String, newPlaylistName: String) {
+        val request = state.importTargetRequest ?: return
+        val createNew = targetId == NEW_IMPORT_TARGET
+        if (createNew && newPlaylistName.isBlank()) {
+            when (request.source) {
+                ImportTargetSource.SEARCH -> state.searchStatus = "歌单名称不能为空"
+                ImportTargetSource.PLATFORM -> state.playlistStatus = "歌单名称不能为空"
+            }
+            return
+        }
+        state.refreshPlaylists()
+        val destination = ImportTargetPlanner.resolve(
+            state.playlists,
+            targetId,
+            createNew,
+            request.suggestedId,
+            newPlaylistName.ifBlank { request.suggestedName },
+            request.suggestedDescription,
+            request.tracks.map { it.id() },
+        )
+        val existing = state.playlists.firstOrNull { it.id() == destination.id() }
+        if (existing != null && request.tracks.all { it.id() in existing.trackIds() }) {
+            when (request.source) {
+                ImportTargetSource.SEARCH -> state.searchStatus = "目标歌单已包含所选曲目"
+                ImportTargetSource.PLATFORM -> state.playlistStatus = "目标歌单已包含所选曲目"
+            }
+            return
+        }
+        state.importTargetRequest = null
+        val setBusy: (Boolean) -> Unit
+        val setStatus: (String) -> Unit
+        when (request.source) {
+            ImportTargetSource.SEARCH -> {
+                setBusy = { state.searchBusy = it }
+                setStatus = { state.searchStatus = it }
+            }
+            ImportTargetSource.PLATFORM -> {
+                setBusy = { state.playlistBusy = it }
+                setStatus = { state.playlistStatus = it }
+            }
+        }
+        execute(
+            setBusy = setBusy,
+            setStatus = setStatus,
+            busyText = "正在导入曲目并同步目标歌单…",
+            failurePrefix = "导入歌单失败",
+            action = {
+                TrackStore.putAll(request.tracks)
+                PlaylistStore.upsert(destination)
+                val result = MappingService.syncNow()
+                if (!result.ok()) throw IllegalStateException(result.summary())
+                if (request.source == ImportTargetSource.SEARCH) {
+                    ConfigStore.setString("search.json", "import.lastPlaylistId", destination.id())
+                }
+                "已导入 ${request.tracks.size} 首到「${destination.name()}」"
             },
             after = {
                 state.refreshPlaylists()
                 state.refreshLibrary()
             },
         )
+    }
+
+    fun cancelImportTarget() {
+        val source = state.importTargetRequest?.source
+        state.importTargetRequest = null
+        when (source) {
+            ImportTargetSource.SEARCH -> state.searchStatus = "已取消导入歌单"
+            ImportTargetSource.PLATFORM -> state.playlistStatus = "已取消导入歌单"
+            null -> Unit
+        }
+    }
+
+    private fun requestSearchImport(tracks: List<TrackRecord>) {
+        if (tracks.isEmpty()) {
+            state.searchStatus = "请先选择曲目"
+            return
+        }
+        state.refreshPlaylists()
+        val query = state.searchQuery.trim().ifEmpty { "手动选择" }
+        val lastTarget = ConfigStore.getString("search.json", "import.lastPlaylistId", "").trim()
+        state.importTargetRequest = ImportTargetRequest(
+            tracks = tracks,
+            source = ImportTargetSource.SEARCH,
+            defaultNew = false,
+            preferredPlaylistId = lastTarget.ifBlank { null },
+            suggestedId = "search",
+            suggestedName = "LX 音源 · $query",
+            suggestedDescription = "搜索词：$query",
+        )
+        state.searchStatus = "请选择导入目标歌单"
+    }
+
+    private fun requestPlatformImport(imported: PlaylistImporter.ImportResult) {
+        val proposed = imported.playlists().firstOrNull()
+        state.importTargetRequest = ImportTargetRequest(
+            tracks = imported.tracks(),
+            source = ImportTargetSource.PLATFORM,
+            defaultNew = true,
+            preferredPlaylistId = null,
+            suggestedId = proposed?.id().orEmpty(),
+            suggestedName = proposed?.name().orEmpty().ifBlank { "平台导入歌单" },
+            suggestedDescription = proposed?.description().orEmpty().ifBlank { "从平台歌单导入" },
+        )
+        state.playlistStatus = "平台歌单已读取，请选择目标歌单"
     }
     fun togglePlaylistSelection(id: String) {
         state.selectedPlaylistIds = if (id in state.selectedPlaylistIds) {
@@ -511,6 +674,14 @@ internal class LxWorkspaceSession : AutoCloseable {
         state.refreshDownloads()
     }
 
+    fun selectAllDownloads() {
+        state.selectedDownloadIds = state.downloads.map { it.id }.toSet()
+    }
+
+    fun clearDownloadSelection() {
+        state.selectedDownloadIds = emptySet()
+    }
+
     fun clearFinishedDownloads() {
         DownloadManager.clearFinished()
         state.refreshDownloads()
@@ -529,6 +700,57 @@ internal class LxWorkspaceSession : AutoCloseable {
             },
             after = { state.refreshLibrary() },
         )
+    }
+
+    fun playLibraryTrack(track: TrackRecord) {
+        if (state.libraryBusy) return
+        execute(
+            setBusy = { state.libraryBusy = it },
+            setStatus = { state.libraryStatus = it },
+            busyText = "正在提交曲目播放队列…",
+            failurePrefix = "试听失败",
+            action = {
+                HostQueue.replaceQueue(listOf(track), 0)
+                "已提交播放：${track.title()}"
+            },
+        )
+    }
+
+    fun downloadLibraryTrack(track: TrackRecord) {
+        if (track.qualityMap().entrySet().isEmpty()) {
+            state.libraryStatus = "该曲目没有可用下载音质"
+            return
+        }
+        val quality = state.searchQuality
+        ConfigStore.setString("downloads.json", "quality", quality)
+        execute(
+            setBusy = { state.libraryBusy = it },
+            setStatus = { state.libraryStatus = it },
+            busyText = "正在创建下载任务…",
+            failurePrefix = "下载失败",
+            action = {
+                val tasks = DownloadManager.enqueue(listOf(track), quality)
+                "已创建 ${tasks.size} 个下载任务，可在“下载”页查看进度"
+            },
+            after = { state.refreshDownloads() },
+        )
+    }
+
+    fun copyLibraryTitle(track: TrackRecord) {
+        copyLibraryText(track.title(), "曲名")
+    }
+
+    fun copyLibraryArtist(track: TrackRecord) {
+        copyLibraryText(track.artist(), "歌手")
+    }
+
+    fun selectVisibleLibrary() {
+        state.selectedLibraryIds = state.selectedLibraryIds +
+            state.visibleLibraryTracks().map { it.id() }.toSet()
+    }
+
+    fun clearLibrarySelection() {
+        state.selectedLibraryIds = emptySet()
     }
 
     fun playSelectedLibrary() {
@@ -560,6 +782,15 @@ internal class LxWorkspaceSession : AutoCloseable {
             confirmText = "移除",
             destructive = true,
         ) { removeLibraryTracks(selected) }
+    }
+
+    fun requestRemoveLibraryTrack(track: TrackRecord) {
+        state.confirmRequest = ConfirmRequest(
+            title = "移除曲目映射",
+            message = "从 LX 映射和关联歌单移除「${track.title()}」？已下载的本地文件会保留。",
+            confirmText = "移除",
+            destructive = true,
+        ) { removeLibraryTracks(listOf(track)) }
     }
 
     private fun removeLibraryTracks(selected: List<TrackRecord>) {
@@ -644,6 +875,32 @@ internal class LxWorkspaceSession : AutoCloseable {
 
     private fun tracksFor(playlist: PlaylistRecord): List<TrackRecord> =
         playlist.trackIds().mapNotNull(TrackStore::get)
+
+    private fun copyLibraryText(value: String, label: String) {
+        if (value.isBlank()) {
+            state.libraryStatus = "$label 为空，无法复制"
+            return
+        }
+        try {
+            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(value), null)
+            state.libraryStatus = "$label 已复制到剪贴板"
+        } catch (t: Throwable) {
+            state.libraryStatus = "复制$label 失败：${brief(t)}"
+        }
+    }
+
+    private fun copySearchText(value: String, label: String) {
+        if (value.isBlank()) {
+            state.searchStatus = "$label 为空，无法复制"
+            return
+        }
+        try {
+            Toolkit.getDefaultToolkit().systemClipboard.setContents(StringSelection(value), null)
+            state.searchStatus = "$label 已复制到剪贴板"
+        } catch (t: Throwable) {
+            state.searchStatus = "复制$label 失败：${brief(t)}"
+        }
+    }
 
     private fun chooseFile(title: String, extensions: Set<String>): Path? {
         val dialog = FileDialog(null as Frame?, title, FileDialog.LOAD)

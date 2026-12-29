@@ -13,7 +13,7 @@ if (-not (Test-Path -LiteralPath $LogPath)) { throw "Plugin log not found: $LogP
 $text = Get-Content -LiteralPath $LogPath -Raw
 $checks = [ordered]@{
     startup = '启动：SPW'
-    pluginVersion = '插件 0.6.1'
+    pluginVersion = '插件 0.6.2'
     compatibility = '开始记录宿主能力'
     capabilitySummary = '已注册播放器封面 Hook'
 }

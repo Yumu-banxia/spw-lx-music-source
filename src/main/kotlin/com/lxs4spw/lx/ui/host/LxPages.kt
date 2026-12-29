@@ -1,8 +1,9 @@
-@file:OptIn(com.moriafly.salt.ui.UnstableSaltUiApi::class)
+@file:OptIn(com.moriafly.salt.ui.UnstableSaltUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 package com.lxs4spw.lx.ui.host
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,18 +31,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lxs4spw.lx.download.DownloadTask
 import com.lxs4spw.lx.library.CatalogPlatforms
+import com.lxs4spw.lx.library.ImportTargetPlanner
 import com.lxs4spw.lx.library.PlaylistRecord
 import com.lxs4spw.lx.library.TrackRecord
 import com.moriafly.salt.ui.ItemContainer
 import com.moriafly.salt.ui.SaltTheme
 import com.moriafly.salt.ui.Text
 import com.moriafly.salt.ui.dialog.BasicDialog
+import com.moriafly.salt.ui.material.GlassEffect
+import com.moriafly.salt.ui.popup.PopupActionMenu
+import com.moriafly.salt.ui.popup.PopupMenuDefaults
+import com.moriafly.salt.ui.popup.popupMenuAnchor
+import com.moriafly.salt.ui.popup.rememberPopupMenuAnchor
 import kotlinx.coroutines.delay
 
 internal fun formatDuration(durationMs: Long): String {
@@ -119,6 +129,7 @@ internal fun LxWorkspaceContent(session: LxWorkspaceSession, close: () -> Unit) 
     }
     if (state.textPlaylistDialog) LxTextPlaylistDialog(session)
     if (state.platformPlaylistDialog) LxPlatformPlaylistDialog(session)
+    state.importTargetRequest?.let { LxImportTargetDialog(session, it) }
     state.playlistDetail?.let { LxPlaylistDetailDialog(session) }
 }
 
@@ -185,9 +196,7 @@ private fun LxSourcePage(session: LxWorkspaceSession) {
         LxSectionTitle("当前音源能力", state.sourceMeta)
         LxSection {
             if (state.sourceCapabilities.isEmpty()) {
-                ItemContainer {
-                    LxEmptyState("尚未载入音源", "完成上方配置后可查看平台与音质能力。", LxGlyph.Music)
-                }
+                LxEmptyState("尚未载入音源", "完成上方配置后可查看平台与音质能力。", LxGlyph.Music)
             } else {
                 state.sourceCapabilities.forEachIndexed { index, capability ->
                     if (index > 0) LxDivider()
@@ -230,92 +239,325 @@ private fun LxSourcePage(session: LxWorkspaceSession) {
 @Composable
 private fun LxSearchPage(session: LxWorkspaceSession) {
     val state = session.state
-    LxPageLayout(state.searchStatus, state.searchStatus.startsWith("操作失败")) {
+    val statusError = state.searchStatus.startsWith("操作失败") ||
+        state.searchStatus.startsWith("试听失败") ||
+        state.searchStatus.startsWith("下载失败") ||
+        state.searchStatus.startsWith("导入歌单失败")
+    LxPageLayout(state.searchStatus, statusError) {
         LxTextInput("搜索关键词", state.searchQuery, { state.searchQuery = it }, "歌曲名、歌手或组合关键词")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
-            Box(Modifier.weight(1.2f)) {
-                LxSelect(
-                    "平台",
-                    state.searchPlatform,
-                    listOf(
-                        "酷我音乐" to "kw", "酷狗音乐" to "kg", "QQ 音乐" to "tx",
-                        "网易云音乐" to "wy", "咪咕音乐" to "mg",
-                    ),
-                ) { state.searchPlatform = it }
+
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val compact = maxWidth < 760.dp
+            val platformOptions = listOf(
+                "酷我音乐" to "kw", "酷狗音乐" to "kg", "QQ 音乐" to "tx",
+                "网易云音乐" to "wy", "咪咕音乐" to "mg",
+            )
+            val qualityOptions = listOf(
+                "自动选择最高" to "auto", "标准 128k" to "128k", "较高 320k" to "320k",
+                "无损 FLAC" to "flac", "高解析 FLAC 24bit" to "flac24bit",
+            )
+            if (compact) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LxSelect("平台", state.searchPlatform, platformOptions, Modifier.fillMaxWidth()) {
+                        state.searchPlatform = it
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        LxSelect("数量", state.searchLimit.toString(),
+                            listOf("10 首" to "10", "20 首" to "20", "30 首" to "30", "50 首" to "50"),
+                            Modifier.weight(1f)) { state.searchLimit = it.toIntOrNull() ?: 20 }
+                        LxSelect("下载音质", state.searchQuality, qualityOptions, Modifier.weight(1f)) {
+                            state.searchQuality = it
+                        }
+                    }
+                    LxButton("搜索", session::search, modifier = Modifier.fillMaxWidth().heightIn(min = SaltTheme.dimens.item),
+                        primary = true, glyph = LxGlyph.Search, enabled = !state.searchBusy)
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
+                    LxSelect("平台", state.searchPlatform, platformOptions, Modifier.width(248.dp)) {
+                        state.searchPlatform = it
+                    }
+                    LxSelect("数量", state.searchLimit.toString(),
+                        listOf("10 首" to "10", "20 首" to "20", "30 首" to "30", "50 首" to "50"),
+                        Modifier.width(132.dp)) {
+                        state.searchLimit = it.toIntOrNull() ?: 20
+                    }
+                    LxSelect("下载音质", state.searchQuality, qualityOptions, Modifier.width(210.dp)) {
+                        state.searchQuality = it
+                    }
+                    LxButton("搜索", session::search,
+                        modifier = Modifier.width(112.dp),
+                        primary = true, glyph = LxGlyph.Search, enabled = !state.searchBusy)
+                }
             }
-            Box(Modifier.weight(.8f)) {
-                LxSelect(
-                    "数量",
-                    state.searchLimit.toString(),
-                    listOf("10 首" to "10", "20 首" to "20", "30 首" to "30", "50 首" to "50"),
-                ) { state.searchLimit = it.toIntOrNull() ?: 20 }
-            }
-            LxButton("搜索", session::search, primary = true, glyph = LxGlyph.Search, enabled = !state.searchBusy)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
-            Box(Modifier.weight(1.25f)) {
-                LxSelect(
-                    "下载音质",
-                    state.searchQuality,
-                    listOf("自动选择最高" to "auto", "标准 128k" to "128k", "较高 320k" to "320k",
-                        "无损 FLAC" to "flac", "高解析 FLAC 24bit" to "flac24bit"),
-                ) { state.searchQuality = it }
-            }
-            LxTag("已选 ${state.selectedSearchIds.size} 首", accent = state.selectedSearchIds.isNotEmpty())
-            LxButton("试听选中", session::playSearchSelection, glyph = LxGlyph.Play, enabled = state.selectedSearchIds.isNotEmpty() && !state.searchBusy)
-            LxButton("导入曲库", session::importSearchSelection, glyph = LxGlyph.Plus, enabled = state.selectedSearchIds.isNotEmpty() && !state.searchBusy)
-            LxButton("下载选中", session::downloadSearchSelection, glyph = LxGlyph.Download, enabled = state.selectedSearchIds.isNotEmpty() && !state.searchBusy)
+
+        LxActionRow {
+            LxSelectionCount(state.selectedSearchIds.size, "首")
+            LxButton("全选结果", session::selectAllSearch, glyph = LxGlyph.Check,
+                enabled = state.searchResults.isNotEmpty() && !state.searchBusy)
+            LxButton("取消全选", session::clearSearchSelection, glyph = LxGlyph.Exit,
+                enabled = state.selectedSearchIds.isNotEmpty() && !state.searchBusy)
+            LxButton("试听选中", session::playSearchSelection, glyph = LxGlyph.Play,
+                enabled = state.selectedSearchIds.isNotEmpty() && !state.searchBusy)
+            LxButton("导入曲库", session::importSearchSelection, glyph = LxGlyph.Plus,
+                enabled = state.selectedSearchIds.isNotEmpty() && !state.searchBusy)
+            LxButton("下载选中", session::downloadSearchSelection, glyph = LxGlyph.Download,
+                enabled = state.selectedSearchIds.isNotEmpty() && !state.searchBusy)
         }
 
         LxSectionTitle("搜索结果", if (state.searchResults.isEmpty()) "完成搜索后在此选择曲目" else "已选择 ${state.selectedSearchIds.size} / ${state.searchResults.size} 首")
         LxSection {
             if (state.searchResults.isEmpty()) {
-                ItemContainer { LxEmptyState("搜索 LX 音源", "选择平台并输入关键词，结果可直接试听或加入 SPW 曲库。", LxGlyph.Search) }
+                LxEmptyState("搜索 LX 音源", "选择平台并输入关键词，结果可直接试听或加入 SPW 曲库。", LxGlyph.Search)
             } else {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("曲目", color = SaltTheme.colors.subText, style = SaltTheme.textStyles.sub, modifier = Modifier.weight(1f))
-                    LxButton("全选", session::selectAllSearch, enabled = state.searchResults.isNotEmpty())
+                    Text("按住拖动可连续多选", color = SaltTheme.colors.subText, style = SaltTheme.textStyles.sub)
                 }
                 LxDivider()
-                state.searchResults.forEachIndexed { index, track ->
-                    if (index > 0) LxDivider()
-                    LxTrackRow(track, track.id in state.selectedSearchIds, { session.toggleSearch(track.id) }, track.qualityMap().keySet().joinToString(" / "))
+                LxSelectableList(
+                    ids = state.searchResults.map { it.id() },
+                    selection = state.selectedSearchIds,
+                    onSelectionChange = { state.selectedSearchIds = it },
+                ) {
+                    state.searchResults.forEachIndexed { index, track ->
+                        if (index > 0) LxDivider()
+                        Box(Modifier.dragSelectableRow(index)) { LxSearchTrackRow(session, track) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun downloadQualityName(quality: String): String = when (quality) {
+    "auto" -> "自动选择最高"
+    "128k" -> "128k"
+    "320k" -> "320k"
+    "flac" -> "FLAC"
+    "flac24bit" -> "FLAC 24bit"
+    else -> quality
+}
+
+private fun downloadActionLabel(quality: String): String = "下载 ${downloadQualityName(quality)}"
+
+@Composable
+private fun solidPopupMenuStyle() = PopupMenuDefaults.style(
+    glassEffect = GlassEffect.Solid(SaltTheme.colors.popup, SaltTheme.colors.popup),
+    containerColor = SaltTheme.colors.popup,
+    tintColor = Color.Transparent,
+    backdropColor = Color.Transparent,
+)
+
+@Composable
+private fun LxSearchTrackRow(session: LxWorkspaceSession, track: TrackRecord) {
+    val state = session.state
+    val selected = track.id() in state.selectedSearchIds
+    val active = track.id() == state.searchActiveTrackId
+    val focused = track.id() == state.searchFocusedTrackId
+    val alreadyMapped = track.id() in state.searchImportedIds
+    val hasQuality = track.qualityMap().entrySet().isNotEmpty()
+    val anchor = rememberPopupMenuAnchor()
+    var menuOpen by remember(track.id()) { mutableStateOf(false) }
+    var hovered by remember(track.id()) { mutableStateOf(false) }
+    val background = when {
+        active -> SaltTheme.colors.highlight.copy(alpha = .14f)
+        focused -> SaltTheme.colors.highlight.copy(alpha = .07f)
+        else -> Color.Transparent
+    }
+
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().background(background)
+                .popupMenuAnchor(anchor)
+                .onPointerEvent(PointerEventType.Press) { event ->
+                    if (event.buttons.isSecondaryPressed) {
+                        event.changes.forEach { it.consume() }
+                        anchor.open { menuOpen = true }
+                    } else {
+                        session.focusSearchTrack(track.id())
+                    }
+                }
+                .onPointerEvent(PointerEventType.Enter) { hovered = true }
+                .onPointerEvent(PointerEventType.Exit) { hovered = false },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.clickable { session.toggleSearch(track.id()) }
+                    .padding(horizontal = 14.dp, vertical = 11.dp),
+            ) {
+                LxSelectionMark(selected)
+            }
+            Row(
+                modifier = Modifier.weight(1f)
+                    .combinedClickable(
+                        onClick = { session.focusSearchTrack(track.id()) },
+                        onDoubleClick = { session.playSearchTrack(track) },
+                    )
+                    .padding(start = 2.dp, end = 10.dp, top = 11.dp, bottom = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(track.title(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        listOf(track.artist(), track.album(), formatDuration(track.durationMs()), CatalogPlatforms.displayName(track.platform()))
+                            .filter { it.isNotBlank() }.joinToString(" · "),
+                        color = SaltTheme.colors.subText,
+                        style = SaltTheme.textStyles.sub,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(
+                        track.qualityMap().keySet().joinToString(" / "),
+                        color = SaltTheme.colors.subText,
+                        style = SaltTheme.textStyles.sub,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 190.dp),
+                    )
+                    if (active) LxTag("试听中", accent = true)
+                    if (hovered || active) {
+                        Box(
+                            Modifier.size(28.dp).clip(CircleShape)
+                                .background(SaltTheme.colors.highlight.copy(alpha = .16f))
+                                .clickable(enabled = !state.searchBusy) { session.playSearchTrack(track) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LxGlyphIcon(LxGlyph.Play, SaltTheme.colors.highlight, Modifier.size(15.dp))
+                        }
+                    }
                 }
             }
         }
 
+        PopupActionMenu(
+            expanded = menuOpen,
+            onDismissRequest = { menuOpen = false },
+            modifier = Modifier.widthIn(min = 236.dp, max = 320.dp),
+            anchor = anchor,
+            style = solidPopupMenuStyle(),
+        ) {
+            item(text = { Text("试听 / 播放") }, enabled = !state.searchBusy,
+                onClick = { session.playSearchTrack(track) })
+            item(text = { Text(if (hasQuality) downloadActionLabel(state.searchQuality) else "下载，无可用音质") },
+                enabled = hasQuality && !state.searchBusy,
+                onClick = { session.downloadSearchTrack(track) })
+            item(text = { Text(if (alreadyMapped) "加入其他歌单" else "加入歌单") },
+                enabled = !state.searchBusy,
+                onClick = { session.importSearchTrack(track) })
+            divider()
+            item(text = { Text("复制曲名") }, onClick = { session.copySearchTitle(track) })
+            item(text = { Text("复制歌手") }, enabled = track.artist().isNotBlank(),
+                onClick = { session.copySearchArtist(track) })
+
+            if (selected) {
+                val count = state.selectedSearchIds.size
+                divider()
+                item(text = { Text("试听选中 $count 首") }, enabled = !state.searchBusy,
+                    onClick = session::playSearchSelection)
+                item(text = { Text("导入选中 $count 首到歌单") }, enabled = !state.searchBusy,
+                    onClick = session::importSearchSelection)
+                item(text = { Text("下载选中 $count 首，${downloadQualityName(state.searchQuality)}") }, enabled = !state.searchBusy,
+                    onClick = session::downloadSearchSelection)
+            }
+        }
     }
 }
 
 @Composable
-private fun LxTrackRow(track: TrackRecord, selected: Boolean, select: () -> Unit, trailing: String) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = select).padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        LxSelectionMark(selected)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(track.title(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                listOf(track.artist(), track.album(), formatDuration(track.durationMs()), CatalogPlatforms.displayName(track.platform()))
-                    .filter { it.isNotBlank() }.joinToString(" · "),
-                color = SaltTheme.colors.subText,
-                style = SaltTheme.textStyles.sub,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+private fun LxTrackRow(
+    session: LxWorkspaceSession,
+    track: TrackRecord,
+    selected: Boolean,
+    select: () -> Unit,
+    trailing: String,
+) {
+    val state = session.state
+    val anchor = rememberPopupMenuAnchor()
+    var menuOpen by remember(track.id()) { mutableStateOf(false) }
+    val hasQuality = track.qualityMap().entrySet().isNotEmpty()
+
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth()
+                .popupMenuAnchor(anchor)
+                .onPointerEvent(PointerEventType.Press) { event ->
+                    if (event.buttons.isSecondaryPressed) {
+                        event.changes.forEach { it.consume() }
+                        anchor.open { menuOpen = true }
+                    }
+                }
+                .clickable(onClick = select)
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            LxSelectionMark(selected)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(track.title(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    listOf(track.artist(), track.album(), formatDuration(track.durationMs()), CatalogPlatforms.displayName(track.platform()))
+                        .filter { it.isNotBlank() }.joinToString(" · "),
+                    color = SaltTheme.colors.subText,
+                    style = SaltTheme.textStyles.sub,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(trailing, color = SaltTheme.colors.subText, style = SaltTheme.textStyles.sub, maxLines = 2,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 190.dp))
         }
-        Text(trailing, color = SaltTheme.colors.subText, style = SaltTheme.textStyles.sub, maxLines = 2,
-            overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 190.dp))
+
+        PopupActionMenu(
+            expanded = menuOpen,
+            onDismissRequest = { menuOpen = false },
+            modifier = Modifier.widthIn(min = 236.dp, max = 320.dp),
+            anchor = anchor,
+            style = solidPopupMenuStyle(),
+        ) {
+            item(text = { Text("试听 / 播放") }, enabled = !state.libraryBusy,
+                onClick = { session.playLibraryTrack(track) })
+            item(
+                text = {
+                    Text(when {
+                        track.locallyStored() -> "已下载到本地"
+                        hasQuality -> downloadActionLabel(state.searchQuality)
+                        else -> "下载，无可用音质"
+                    })
+                },
+                enabled = !track.locallyStored() && hasQuality && !state.libraryBusy,
+                onClick = { session.downloadLibraryTrack(track) },
+            )
+            divider()
+            item(text = { Text("复制曲名") }, onClick = { session.copyLibraryTitle(track) })
+            item(text = { Text("复制歌手") }, enabled = track.artist().isNotBlank(),
+                onClick = { session.copyLibraryArtist(track) })
+            item(text = { Text("移除单曲映射") }, enabled = !state.libraryBusy,
+                onClick = { session.requestRemoveLibraryTrack(track) })
+
+            if (selected) {
+                val count = state.selectedLibraryIds.size
+                divider()
+                item(text = { Text("播放选中 $count 首") }, enabled = !state.libraryBusy,
+                    onClick = session::playSelectedLibrary)
+                item(text = { Text("移除选中 $count 首映射") }, enabled = !state.libraryBusy,
+                    onClick = session::requestRemoveSelectedLibrary)
+            }
+        }
     }
 }
-
 @Composable
 private fun LxPlaylistPage(session: LxWorkspaceSession) {
     val state = session.state
     val visible = session.filteredPlaylists()
-    LxPageLayout(state.playlistStatus, state.playlistStatus.startsWith("操作失败")) {
+    val statusError = state.playlistStatus.startsWith("操作失败") ||
+        state.playlistStatus.startsWith("平台歌单读取失败") ||
+        state.playlistStatus.startsWith("导入歌单失败")
+    LxPageLayout(state.playlistStatus, statusError) {
         LxSectionTitle("导入歌单", "LX Music 数据库、导出文件、平台分享链接和文本歌单均可写入原生曲库。")
         LxActionRow {
             LxButton("导入 LX Music 全部歌单", session::importDatabasePlaylists, primary = true, glyph = LxGlyph.Plus, enabled = !state.playlistBusy)
@@ -325,16 +567,16 @@ private fun LxPlaylistPage(session: LxWorkspaceSession) {
         }
         LxTextInput("筛选歌单", state.playlistFilter, { state.playlistFilter = it }, "按歌单名称或说明筛选")
         LxActionRow {
-            LxTag("已选 ${state.selectedPlaylistIds.size} 个", accent = state.selectedPlaylistIds.isNotEmpty())
+            LxSelectionCount(state.selectedPlaylistIds.size, "个")
+            LxButton("全选当前", session::selectVisiblePlaylists, glyph = LxGlyph.Check,
+                enabled = visible.isNotEmpty() && !state.playlistBusy)
+            LxButton("取消全选", session::clearPlaylistSelection, glyph = LxGlyph.Exit,
+                enabled = state.selectedPlaylistIds.isNotEmpty() && !state.playlistBusy)
             LxButton("播放选中歌单", session::playSelectedPlaylist, primary = true, glyph = LxGlyph.Play,
                 enabled = state.selectedPlaylistIds.isNotEmpty() && !state.playlistBusy)
             LxButton("下载选中歌单", session::downloadSelectedPlaylist, glyph = LxGlyph.Download,
                 enabled = state.selectedPlaylistIds.isNotEmpty() && !state.playlistBusy)
             LxButton("移除选中映射", session::requestRemoveSelectedPlaylists, glyph = LxGlyph.Trash,
-                enabled = state.selectedPlaylistIds.isNotEmpty() && !state.playlistBusy)
-            LxButton("全选当前", session::selectVisiblePlaylists, glyph = LxGlyph.Check,
-                enabled = visible.isNotEmpty() && !state.playlistBusy)
-            LxButton("清除选择", session::clearPlaylistSelection, glyph = LxGlyph.Exit,
                 enabled = state.selectedPlaylistIds.isNotEmpty() && !state.playlistBusy)
         }
 
@@ -348,30 +590,38 @@ private fun LxPlaylistPage(session: LxWorkspaceSession) {
         LxSection {
             if (visible.isEmpty()) {
                 if (state.playlists.isEmpty()) {
-                    ItemContainer { LxEmptyState("导入 LX 歌单", "歌单会出现在 SPW 原生曲库中，可整张播放或下载。", LxGlyph.Playlist) }
+                    LxEmptyState("导入 LX 歌单", "歌单会出现在 SPW 原生曲库中，可整张播放或下载。", LxGlyph.Playlist)
                 } else {
-                    ItemContainer { LxEmptyState("没有匹配歌单", "调整筛选关键词，或清除筛选后查看全部歌单。", LxGlyph.Search) }
+                    LxEmptyState("没有匹配歌单", "调整筛选关键词，或清除筛选后查看全部歌单。", LxGlyph.Search)
                 }
             } else {
-                visible.forEachIndexed { index, playlist ->
-                    if (index > 0) LxDivider()
-                    Row(
-                        Modifier.fillMaxWidth().clickable { session.openPlaylistDetail(playlist) }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(Modifier.clickable { session.togglePlaylistSelection(playlist.id()) }) {
-                            LxSelectionMark(playlist.id() in state.selectedPlaylistIds)
+                LxSelectableList(
+                    ids = visible.map { it.id() },
+                    selection = state.selectedPlaylistIds,
+                    onSelectionChange = { state.selectedPlaylistIds = it },
+                ) {
+                    visible.forEachIndexed { index, playlist ->
+                        if (index > 0) LxDivider()
+                        Box(Modifier.dragSelectableRow(index)) {
+                            Row(
+                                Modifier.fillMaxWidth().clickable { session.openPlaylistDetail(playlist) }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Box(Modifier.clickable { session.togglePlaylistSelection(playlist.id()) }) {
+                                    LxSelectionMark(playlist.id() in state.selectedPlaylistIds)
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(playlist.name(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(playlist.description().ifBlank { "LX 音源歌单" }, color = SaltTheme.colors.subText,
+                                        style = SaltTheme.textStyles.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                Text("${playlist.trackIds().size} 首", color = SaltTheme.colors.subText, style = SaltTheme.textStyles.sub)
+                                LxButton("播放", { session.playPlaylist(playlist) }, glyph = LxGlyph.Play,
+                                    enabled = !state.playlistBusy)
+                            }
                         }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(playlist.name(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(playlist.description().ifBlank { "LX 音源歌单" }, color = SaltTheme.colors.subText,
-                                style = SaltTheme.textStyles.sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Text("${playlist.trackIds().size} 首", color = SaltTheme.colors.subText, style = SaltTheme.textStyles.sub)
-                        LxButton("播放", { session.playPlaylist(playlist) }, glyph = LxGlyph.Play,
-                            enabled = !state.playlistBusy)
                     }
                 }
             }
@@ -386,41 +636,57 @@ private fun LxDownloadPage(session: LxWorkspaceSession) {
     LxPageLayout(state.downloadStatus, false) {
         LxSectionTitle("下载队列", state.downloadStatus)
         LxActionRow {
-            LxButton("打开目录", session::openDownloadDirectory, glyph = LxGlyph.Folder)
-            LxButton("选择目录", session::chooseDownloadDirectory, glyph = LxGlyph.Plus)
-            LxTag("已选 ${state.selectedDownloadIds.size} 个", accent = state.selectedDownloadIds.isNotEmpty())
-            LxButton("取消选中", session::cancelSelectedDownloads, glyph = LxGlyph.Stop,
+            LxSelectionCount(state.selectedDownloadIds.size, "个")
+            LxButton("全选任务", session::selectAllDownloads, glyph = LxGlyph.Check,
+                enabled = state.downloads.isNotEmpty())
+            LxButton("取消全选", session::clearDownloadSelection, glyph = LxGlyph.Exit,
+                enabled = state.selectedDownloadIds.isNotEmpty())
+            LxButton("取消下载任务", session::cancelSelectedDownloads, glyph = LxGlyph.Stop,
                 enabled = state.selectedDownloadIds.isNotEmpty())
             LxButton("重试选中", session::retrySelectedDownloads, glyph = LxGlyph.Retry,
                 enabled = state.selectedDownloadIds.isNotEmpty())
             LxButton("清理已结束任务", session::clearFinishedDownloads, glyph = LxGlyph.Trash)
         }
-        ItemContainer {
-            LxTextInput(
-                "下载文件名模板",
-                state.downloadNamePattern,
-                state::updateDownloadNamePattern,
-                "{artist} - {title}",
-            )
-            Text(
-                "变量：{artist}、{title}、{album}、{quality}、{platform}、{source}。文件名中的非法路径字符会自动替换。",
-                color = SaltTheme.colors.subText,
-                style = SaltTheme.textStyles.sub,
-            )
+        LxSectionTitle("下载设置", "保存目录与文件名规则")
+        LxActionRow {
+            LxButton("打开目录", session::openDownloadDirectory, glyph = LxGlyph.Folder)
+            LxButton("选择目录", session::chooseDownloadDirectory, glyph = LxGlyph.Plus)
         }
+        ItemContainer {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LxTextInput(
+                    "下载文件名模板",
+                    state.downloadNamePattern,
+                    state::updateDownloadNamePattern,
+                    "{artist} - {title}",
+                )
+                Text(
+                    "变量：{artist}、{title}、{album}、{quality}、{platform}、{source}。文件名中的非法路径字符会自动替换。",
+                    color = SaltTheme.colors.subText,
+                    style = SaltTheme.textStyles.sub,
+                )
+            }
+        }
+        LxSectionTitle("任务列表", "共 ${state.downloads.size} 个任务")
         LxSection {
             if (state.downloads.isEmpty()) {
-                ItemContainer { LxEmptyState("暂无下载任务", "从搜索、歌单或曲库页面创建下载后，进度会显示在这里。", LxGlyph.Download) }
+                LxEmptyState("暂无下载任务", "从搜索、歌单或曲库页面创建下载后，进度会显示在这里。", LxGlyph.Download)
             } else {
-                state.downloads.forEachIndexed { index, task ->
-                    if (index > 0) LxDivider()
-                    val selected = task.id in state.selectedDownloadIds
-                    Column(
-                        Modifier.fillMaxWidth().clickable {
-                            state.selectedDownloadIds = toggle(state.selectedDownloadIds, task.id)
-                        }.padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
+                LxSelectableList(
+                    ids = state.downloads.map { it.id },
+                    selection = state.selectedDownloadIds,
+                    onSelectionChange = { state.selectedDownloadIds = it },
+                ) {
+                    state.downloads.forEachIndexed { index, task ->
+                        if (index > 0) LxDivider()
+                        val selected = task.id in state.selectedDownloadIds
+                        Box(Modifier.dragSelectableRow(index)) {
+                            Column(
+                                Modifier.fillMaxWidth().clickable {
+                                    state.selectedDownloadIds = toggle(state.selectedDownloadIds, task.id)
+                                }.padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(7.dp),
+                            ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             LxSelectionMark(selected)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -447,7 +713,9 @@ private fun LxDownloadPage(session: LxWorkspaceSession) {
                             Text(task.filePath, color = SaltTheme.colors.subText, style = SaltTheme.textStyles.sub,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        if (task.error.isNotBlank()) LxStatus(task.error, error = true)
+                                if (task.error.isNotBlank()) LxStatus(task.error, error = true)
+                            }
+                        }
                     }
                 }
             }
@@ -465,14 +733,29 @@ private fun LxLibraryPage(session: LxWorkspaceSession) {
         state.libraryStatus.startsWith("清空映射失败")
     LxPageLayout(state.libraryStatus, statusError) {
         LxSectionTitle("曲库映射", state.libraryStatus)
-        LxTextInput("筛选曲目", state.libraryFilter, { state.libraryFilter = it }, "曲名、歌手或专辑")
-        LxSelect(
-            "存储来源",
-            state.librarySourceFilter,
-            listOf("全部来源" to "all", "远端映射" to "remote", "本地下载" to "local"),
-        ) { state.librarySourceFilter = it }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val filters = listOf("全部来源" to "all", "远端映射" to "remote", "本地下载" to "local")
+            if (maxWidth < 640.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LxTextInput("筛选曲目", state.libraryFilter, { state.libraryFilter = it }, "曲名、歌手或专辑")
+                    LxSelect("存储来源", state.librarySourceFilter, filters) { state.librarySourceFilter = it }
+                }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
+                    LxTextInput("筛选曲目", state.libraryFilter, { state.libraryFilter = it }, "曲名、歌手或专辑",
+                        Modifier.weight(1f))
+                    LxSelect("存储来源", state.librarySourceFilter, filters, Modifier.width(220.dp)) {
+                        state.librarySourceFilter = it
+                    }
+                }
+            }
+        }
         LxActionRow {
-            LxTag("已选 ${state.selectedLibraryIds.size} 首", accent = state.selectedLibraryIds.isNotEmpty())
+            LxSelectionCount(state.selectedLibraryIds.size, "首")
+            LxButton("全选当前", session::selectVisibleLibrary, glyph = LxGlyph.Check,
+                enabled = visible.isNotEmpty() && !state.libraryBusy)
+            LxButton("取消全选", session::clearLibrarySelection, glyph = LxGlyph.Exit,
+                enabled = state.selectedLibraryIds.isNotEmpty() && !state.libraryBusy)
             LxButton("立即同步", session::syncLibrary, primary = true, glyph = LxGlyph.Refresh,
                 enabled = !state.libraryBusy)
             LxButton("播放选中", session::playSelectedLibrary, glyph = LxGlyph.Play,
@@ -485,16 +768,25 @@ private fun LxLibraryPage(session: LxWorkspaceSession) {
         LxSectionTitle("映射曲目", "显示 ${visible.size} 首，共 ${state.libraryTracks.size} 首")
         LxSection {
             if (visible.isEmpty()) {
-                ItemContainer { LxEmptyState("暂无匹配曲目", "导入搜索、歌单或完成下载后，曲目会出现在这里。", LxGlyph.Library) }
+                LxEmptyState("暂无匹配曲目", "导入搜索、歌单或完成下载后，曲目会出现在这里。", LxGlyph.Library)
             } else {
-                visible.forEachIndexed { index, track ->
-                    if (index > 0) LxDivider()
-                    LxTrackRow(
-                        track,
-                        track.id in state.selectedLibraryIds,
-                        { state.selectedLibraryIds = toggle(state.selectedLibraryIds, track.id) },
-                        if (track.locallyStored()) "本地下载" else "远端映射",
-                    )
+                LxSelectableList(
+                    ids = visible.map { it.id() },
+                    selection = state.selectedLibraryIds,
+                    onSelectionChange = { state.selectedLibraryIds = it },
+                ) {
+                    visible.forEachIndexed { index, track ->
+                        if (index > 0) LxDivider()
+                        Box(Modifier.dragSelectableRow(index)) {
+                            LxTrackRow(
+                                session,
+                                track,
+                                track.id() in state.selectedLibraryIds,
+                                { state.selectedLibraryIds = toggle(state.selectedLibraryIds, track.id()) },
+                                if (track.locallyStored()) "本地下载" else "远端映射",
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -532,9 +824,7 @@ private fun LxPlaylistDetailDialog(session: LxWorkspaceSession) {
             Box(Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 360.dp)) {
                 LxSection {
                     if (detail.tracks.isEmpty()) {
-                        ItemContainer {
-                            LxEmptyState("歌单暂无曲目", "该歌单的曲目映射已被移除或尚未成功导入。", LxGlyph.Playlist)
-                        }
+                        LxEmptyState("歌单暂无曲目", "该歌单的曲目映射已被移除或尚未成功导入。", LxGlyph.Playlist)
                     } else {
                         LxScroll(Modifier.fillMaxSize()) {
                             detail.tracks.forEachIndexed { index, track ->
@@ -628,6 +918,55 @@ private fun LxPlatformPlaylistDialog(session: LxWorkspaceSession) {
                     close()
                     session.importPlatformPlaylist(platform, link)
                 }, primary = true, enabled = link.isNotBlank())
+            }
+        }
+    }
+}
+
+@Suppress("DEPRECATION")
+@Composable
+private fun LxImportTargetDialog(session: LxWorkspaceSession, request: ImportTargetRequest) {
+    val state = session.state
+    val trackIds = request.tracks.map { it.id() }
+    val compatible = remember(request, state.playlists) {
+        ImportTargetPlanner.compatibleTargets(state.playlists, trackIds)
+    }
+    val currentSearch = state.playlists.firstOrNull { it.id() == "search" }
+    val searchAvailable = currentSearch == null || compatible.any { it.id() == "search" }
+    val options = remember(request, compatible, searchAvailable) {
+        buildList {
+            compatible.forEach { add(it.name() to it.id()) }
+            if (request.source == ImportTargetSource.SEARCH && searchAvailable &&
+                none { it.second == "search" }) {
+                add((currentSearch?.name() ?: request.suggestedName) to "search")
+            }
+            add("新建歌单" to NEW_IMPORT_TARGET)
+        }
+    }
+    val fallbackTarget = defaultImportTarget(request, options)
+    var targetId by remember(request, options) { mutableStateOf(fallbackTarget) }
+    var newName by remember(request) { mutableStateOf(request.suggestedName) }
+
+    BasicDialog(onDismissRequest = session::cancelImportTarget) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text("导入到歌单", style = SaltTheme.textStyles.largeTitle)
+            Text(
+                "待导入 ${request.tracks.size} 首曲目。目标歌单只追加尚不存在的曲目，已有顺序保持不变。",
+                color = SaltTheme.colors.subText,
+                style = SaltTheme.textStyles.sub,
+            )
+            LxSelect("目标歌单", targetId, options) { targetId = it }
+            if (targetId == NEW_IMPORT_TARGET) {
+                LxTextInput("新歌单名称", newName, { newName = it }, "输入新歌单名称")
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                LxButton("取消", session::cancelImportTarget)
+                LxButton(
+                    "开始导入",
+                    { session.confirmImportTarget(targetId, newName) },
+                    primary = true,
+                    enabled = targetId != NEW_IMPORT_TARGET || newName.isNotBlank(),
+                )
             }
         }
     }

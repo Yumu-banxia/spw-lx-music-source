@@ -64,6 +64,31 @@ internal data class ConfirmRequest(
     val action: () -> Unit,
 )
 
+internal enum class ImportTargetSource {
+    SEARCH,
+    PLATFORM,
+}
+
+internal data class ImportTargetRequest(
+    val tracks: List<TrackRecord>,
+    val source: ImportTargetSource,
+    val defaultNew: Boolean,
+    val preferredPlaylistId: String?,
+    val suggestedId: String,
+    val suggestedName: String,
+    val suggestedDescription: String,
+)
+
+internal const val NEW_IMPORT_TARGET = "__new__"
+
+internal fun defaultImportTarget(request: ImportTargetRequest, options: List<Pair<String, String>>): String = when {
+    request.defaultNew -> NEW_IMPORT_TARGET
+    request.preferredPlaylistId != null && options.any { it.second == request.preferredPlaylistId } ->
+        request.preferredPlaylistId
+    request.source == ImportTargetSource.SEARCH && options.any { it.second == "search" } -> "search"
+    else -> NEW_IMPORT_TARGET
+}
+
 internal class LxUiState {
     var page by mutableStateOf(LxPage.SOURCE)
     var active by mutableStateOf(false)
@@ -86,6 +111,9 @@ internal class LxUiState {
     var searchStatus by mutableStateOf("输入关键词后开始搜索")
     var searchResults by mutableStateOf<List<TrackRecord>>(emptyList())
     var selectedSearchIds by mutableStateOf<Set<String>>(emptySet())
+    var searchFocusedTrackId by mutableStateOf<String?>(null)
+    var searchActiveTrackId by mutableStateOf<String?>(null)
+    var searchImportedIds by mutableStateOf<Set<String>>(emptySet())
 
     var playlists by mutableStateOf<List<PlaylistRecord>>(emptyList())
     var selectedPlaylistIds by mutableStateOf<Set<String>>(emptySet())
@@ -109,6 +137,7 @@ internal class LxUiState {
 
     var textPlaylistDialog by mutableStateOf(false)
     var platformPlaylistDialog by mutableStateOf(false)
+    var importTargetRequest by mutableStateOf<ImportTargetRequest?>(null)
     var confirmRequest by mutableStateOf<ConfirmRequest?>(null)
 
     fun select(page: LxPage) {
@@ -117,6 +146,7 @@ internal class LxUiState {
 
     fun refreshPlaylists() {
         playlists = PlaylistStore.snapshot()
+        searchImportedIds = playlists.flatMap { it.trackIds() }.toSet()
         selectedPlaylistIds = selectedPlaylistIds.intersect(playlists.map { it.id() }.toSet())
         playlistDetail = playlistDetail?.let { detail ->
             playlists.firstOrNull { it.id() == detail.playlist.id() }?.let { playlist ->

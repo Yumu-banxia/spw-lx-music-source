@@ -9,6 +9,8 @@ import androidx.compose.foundation.LocalScrollbarStyle
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,6 +43,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -218,8 +224,14 @@ internal fun LxScroll(modifier: Modifier = Modifier, content: @Composable Column
 }
 
 @Composable
-internal fun LxTextInput(label: String, value: String, onChange: (String) -> Unit, hint: String = "") {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+internal fun LxTextInput(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    hint: String = "",
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, color = SaltTheme.colors.subText, style = SaltTheme.textStyles.sub)
         RoundedColumn(paddingValues = PaddingValues(0.dp)) {
             ItemEdit(text = value, onChange = onChange, hint = hint, modifier = Modifier.fillMaxWidth())
@@ -229,17 +241,132 @@ internal fun LxTextInput(label: String, value: String, onChange: (String) -> Uni
 
 @OptIn(UnstableSaltUiApi::class)
 @Composable
-internal fun LxSelect(label: String, value: String, options: List<Pair<String, String>>, onSelect: (String) -> Unit) {
-    RoundedColumn(paddingValues = PaddingValues(0.dp)) {
-        ItemDropdown(text = label, value = options.firstOrNull { it.second == value }?.first ?: value) {
-            options.forEach { (title, key) ->
-                PopupMenuItem(
-                    onClick = { onSelect(key); state.dismiss() },
-                    selected = key == value,
-                    text = title,
-                )
+internal fun LxSelect(
+    label: String,
+    value: String,
+    options: List<Pair<String, String>>,
+    modifier: Modifier = Modifier,
+    onSelect: (String) -> Unit,
+) {
+    val selectedLabel = options.firstOrNull { it.second == value }?.first ?: value
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, color = SaltTheme.colors.subText, style = SaltTheme.textStyles.sub)
+        RoundedColumn(paddingValues = PaddingValues(0.dp)) {
+            ItemDropdown(text = selectedLabel, value = "", modifier = Modifier.fillMaxWidth()) {
+                options.forEach { (title, key) ->
+                    PopupMenuItem(
+                        onClick = { onSelect(key); state.dismiss() },
+                        selected = key == value,
+                        text = title,
+                    )
+                }
             }
         }
+    }
+}
+
+internal class LxSelectableRowScope internal constructor(
+    private val state: LxRangeSelectionState,
+) {
+    fun Modifier.dragSelectableRow(index: Int): Modifier = onGloballyPositioned {
+        state.rowBounds[index] = it.boundsInParent()
+    }
+}
+
+internal class LxRangeSelectionState {
+    val rowBounds = mutableMapOf<Int, androidx.compose.ui.geometry.Rect>()
+
+    fun prepare(rowCount: Int) {
+        rowBounds.keys.removeAll { it >= rowCount }
+    }
+
+    fun rowContaining(position: Offset, rowCount: Int): Int? {
+        return rowBounds.entries.firstOrNull { (index, bounds) ->
+            index < rowCount && position.y >= bounds.top && position.y <= bounds.bottom
+        }?.key
+    }
+
+    fun nearestRow(position: Offset, rowCount: Int): Int? {
+        if (rowCount <= 0) return null
+        return rowBounds.entries
+            .filter { it.key < rowCount }
+            .minByOrNull { (_, bounds) ->
+                val center = (bounds.top + bounds.bottom) / 2f
+                kotlin.math.abs(position.y - center)
+            }?.key
+    }
+}
+
+@Composable
+internal fun LxSelectableList(
+    ids: List<String>,
+    selection: Set<String>,
+    onSelectionChange: (Set<String>) -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable LxSelectableRowScope.() -> Unit,
+) {
+    val currentIds by rememberUpdatedState(ids)
+    val currentSelection by rememberUpdatedState(selection)
+    val currentChange by rememberUpdatedState(onSelectionChange)
+    val state = remember { LxRangeSelectionState() }
+    val scope = remember(state) { LxSelectableRowScope(state) }
+
+    Column(
+        modifier.pointerInput(state) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                state.prepare(currentIds.size)
+                val anchor = state.rowContaining(down.position, currentIds.size) ?: return@awaitEachGesture
+                val baseSelection = currentSelection
+                var appliedSelection = baseSelection
+                var dragging = false
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!change.pressed) {
+                        if (dragging) {
+                            change.consume()
+                            val end = state.nearestRow(change.position, currentIds.size) ?: anchor
+                            val next = baseSelection + currentIds.rangeSelection(anchor, end)
+                            if (next != appliedSelection) currentChange(next)
+                        }
+                        break
+                    }
+                    if (!dragging && (change.position - down.position).getDistance() >= viewConfiguration.touchSlop) {
+                        dragging = true
+                    }
+                    if (dragging) {
+                        change.consume()
+                        val end = state.nearestRow(change.position, currentIds.size) ?: anchor
+                        val next = baseSelection + currentIds.rangeSelection(anchor, end)
+                        if (next != appliedSelection) {
+                            appliedSelection = next
+                            currentChange(next)
+                        }
+                    }
+                }
+            }
+        },
+        content = { scope.content() },
+    )
+}
+
+internal fun List<String>.rangeSelection(first: Int, second: Int): Set<String> {
+    val start = minOf(first, second).coerceIn(indices)
+    val end = maxOf(first, second).coerceIn(indices)
+    return subList(start, end + 1).toSet()
+}
+@Composable
+internal fun LxSelectionCount(count: Int, unit: String, modifier: Modifier = Modifier) {
+    val active = count > 0
+    val color = if (active) SaltTheme.colors.highlight else SaltTheme.colors.subText
+    Box(
+        modifier.heightIn(min = SaltTheme.dimens.item).clip(CircleShape)
+            .background(color.copy(alpha = if (active) .15f else .09f))
+            .padding(horizontal = 12.dp, vertical = 5.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("已选 $count $unit", color = color, style = SaltTheme.textStyles.sub, maxLines = 1)
     }
 }
 
@@ -359,7 +486,7 @@ internal fun LxStatus(text: String, error: Boolean = false) {
 @Composable
 internal fun LxEmptyState(title: String, detail: String, glyph: LxGlyph) {
     Column(
-        Modifier.fillMaxWidth().height(160.dp).padding(24.dp),
+        Modifier.fillMaxWidth().height(140.dp).padding(horizontal = 24.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

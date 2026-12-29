@@ -250,8 +250,8 @@
     });
 
     const navigator = Object.freeze({
-      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) SaltPlayerForWindows/1.20.0 SPW-LX-Source-Bridge/0.6.1 Chrome/144.0.0.0 Safari/537.36',
-      appVersion: '5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) SaltPlayerForWindows/1.20.0 SPW-LX-Source-Bridge/0.6.1 Chrome/144.0.0.0 Safari/537.36',
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) SaltPlayerForWindows/1.20.0 SPW-LX-Source-Bridge/0.6.2 Chrome/144.0.0.0 Safari/537.36',
+      appVersion: '5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) SaltPlayerForWindows/1.20.0 SPW-LX-Source-Bridge/0.6.2 Chrome/144.0.0.0 Safari/537.36',
       appName: 'Netscape',
       platform: 'Win32',
       vendor: '',
