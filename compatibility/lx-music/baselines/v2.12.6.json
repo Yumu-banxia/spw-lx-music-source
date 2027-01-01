@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "upstream": "lyswhut/lx-music-desktop",
+  "tag": "v2.12.6",
+  "commit": "ad95d5091c9ed689fa72b5e5c849df65f5a679ce",
+  "packageVersion": "2.12.6",
+  "protocolVersion": "2.0.0",
+  "electron": "43.8.13",
+  "chromium": "150.0.7871.250",
+  "actionsEnvironment": "desktop",
+  "checkedAt": "2026-12-29T00:00:00Z",
+  "files": {
+    "src/main/modules/userApi/renderer/preload.js": "BFF900403FCDD2A3EE3886D044A501EF1A109568AF725752CF7EE963D83134BC",
+    "src/common/types/user_api.d.ts": "925042B3B91DCB0BA1C98E761E20F700D12694FEDF47304CD47295EB33E18853",
+    "src/main/modules/userApi/main.ts": "37C119C8F064ECCB24212DD7BDBCF0AFE79D93A4CB037C3AA42565D50E93586D",
+    "src/main/modules/userApi/rendererEvent/rendererEvent.ts": "362E0695C96671B8EE4E86D26674EC968AD951D5A2225FCCD71399CBF68751D9",
+    "src/common/constants.ts": "4F4F00964817DBE2C95B886D259C481F20725C5C2F9F684CC79CA1113B45CC7B",
+    "package.json": "6AC6FF3E7D3A8249A5315E001F65BD4D186FF6B0482E378B2FA360645C39B75E"
+  }
+}

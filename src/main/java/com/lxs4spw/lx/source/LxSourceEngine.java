@@ -1,6 +1,8 @@
 package com.lxs4spw.lx.source;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.lxs4spw.lx.core.JsonUtil;
 import org.graalvm.polyglot.Context;
@@ -53,6 +55,7 @@ public final class LxSourceEngine implements AutoCloseable {
     private static final int QUALITY_TIMEOUT_SEC = 45;
     private static final int MAX_HTTP_BYTES = 16 * 1024 * 1024;
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final LxRuntimeProfile RUNTIME_PROFILE = LxRuntimeProfile.loadDefault();
 
     private final LxSourceScript script;
     private final Context context;
@@ -67,6 +70,7 @@ public final class LxSourceEngine implements AutoCloseable {
     private volatile JsonObject sources = new JsonObject();
     private volatile boolean closed;
     private volatile boolean initializedAccepted;
+    private volatile JsonObject updateAlert;
 
     public LxSourceEngine(LxSourceScript script) {
         this.script = script;
@@ -91,7 +95,7 @@ public final class LxSourceEngine implements AutoCloseable {
             scriptInfo.addProperty("version", script.version());
             scriptInfo.addProperty("author", script.author());
             scriptInfo.addProperty("homepage", script.homepage());
-            init.execute(this, scriptInfo.toString());
+            init.execute(this, scriptInfo.toString(), RUNTIME_PROFILE.json().toString());
             context.eval("js", script.script());
             Boolean ready = context.eval("js", "globalThis.__lxInitialized === true").asBoolean();
             if (!ready) throw new IllegalStateException("LX 音源未发送 inited 事件");
@@ -116,13 +120,42 @@ public final class LxSourceEngine implements AutoCloseable {
         try {
             Value result = context.eval("js", "JSON.stringify(globalThis.__lxRuntimeProbe())");
             if (result == null || !result.isString()) throw new IllegalStateException("运行环境探针没有返回 JSON");
-            return JsonUtil.object(result.asString());
+            JsonObject report = JsonUtil.object(result.asString());
+            JsonObject compatibility = new JsonObject();
+            compatibility.addProperty("upstream", "lyswhut/lx-music-desktop");
+            compatibility.addProperty("latestStable", RUNTIME_PROFILE.latestStable());
+            compatibility.addProperty("previousStable", RUNTIME_PROFILE.previousStable());
+            compatibility.addProperty("protocolVersion", RUNTIME_PROFILE.protocolVersion());
+            compatibility.addProperty("checkedAt", RUNTIME_PROFILE.checkedAt());
+            compatibility.addProperty("nextAuditDue", RUNTIME_PROFILE.nextAuditDue());
+            compatibility.addProperty("auditDue", RUNTIME_PROFILE.auditDue());
+            compatibility.addProperty("exactFeatures", RUNTIME_PROFILE.parityCount("exact"));
+            compatibility.addProperty("normalizedFeatures", RUNTIME_PROFILE.parityCount("normalized"));
+            compatibility.addProperty("differentFeatures", RUNTIME_PROFILE.parityCount("different"));
+            compatibility.addProperty("unobservableFeatures", RUNTIME_PROFILE.parityCount("unobservable"));
+            JsonArray unknown = new JsonArray();
+            for (String field : RUNTIME_PROFILE.unsupportedFields()) unknown.add(field);
+            compatibility.add("unsupportedFields", unknown);
+            report.add("compatibility", compatibility);
+            return report;
         } catch (Throwable t) {
             throw new IllegalStateException("运行环境探针失败：" + message(t), t);
         }
     }
+    public static LxRuntimeProfile runtimeProfile() {
+        return RUNTIME_PROFILE;
+    }
+
     public String scriptName() {
         return script.name();
+    }
+
+    public JsonObject peekUpdateAlert() {
+        return updateAlert == null ? null : updateAlert.deepCopy();
+    }
+
+    public void clearUpdateAlert() {
+        updateAlert = null;
     }
 
     public boolean supportsPlatform(String platform) {
@@ -174,10 +207,47 @@ public final class LxSourceEngine implements AutoCloseable {
         try {
             executor.submit(() -> callJsRequest(key, request.toString()));
             Object value = awaitFuture(future, QUALITY_TIMEOUT_SEC);
-            return value == null ? "" : String.valueOf(value);
+            return validateActionResult(action, value == null ? "" : String.valueOf(value));
         } finally {
             responses.remove(key);
         }
+    }
+
+    private static String validateActionResult(String action, String value) {
+        JsonObject limits = JsonUtil.obj(RUNTIME_PROFILE.json(), "limits");
+        if ("musicUrl".equals(action) || "pic".equals(action)) {
+            String url = value == null ? "" : value.trim();
+            long max = JsonUtil.num(limits, "musicUrlLength", 2048);
+            if (!(url.startsWith("http://") || url.startsWith("https://")) || url.length() > max) {
+                throw new IllegalStateException("音源返回地址不符合 " + action + " 协议限制");
+            }
+            return url;
+        }
+        if ("lyric".equals(action)) {
+            JsonObject lyric;
+            try {
+                lyric = JsonUtil.object(value);
+            } catch (Throwable t) {
+                throw new IllegalStateException("音源歌词响应不是对象");
+            }
+            String main = JsonUtil.str(lyric, "lyric", "");
+            long mainLimit = JsonUtil.num(limits, "lyricLength", 51200);
+            if (main.isBlank() || main.length() > mainLimit) {
+                throw new IllegalStateException("音源歌词正文为空或超过协议限制");
+            }
+            JsonObject clean = new JsonObject();
+            clean.addProperty("lyric", main);
+            clean.add("tlyric", optionalLyric(lyric, "tlyric", JsonUtil.num(limits, "translatedLyricLength", 5120)));
+            clean.add("rlyric", optionalLyric(lyric, "rlyric", JsonUtil.num(limits, "romanLyricLength", 5120)));
+            clean.add("lxlyric", optionalLyric(lyric, "lxlyric", JsonUtil.num(limits, "wordLyricLength", 8192)));
+            return clean.toString();
+        }
+        return value;
+    }
+
+    private static JsonElement optionalLyric(JsonObject source, String key, long limit) {
+        String text = JsonUtil.str(source, key, "");
+        return !text.isBlank() && text.length() <= limit ? new com.google.gson.JsonPrimitive(text) : JsonNull.INSTANCE;
     }
 
     public String resolveMusicUrl(String platform, String requestedQuality, JsonObject oldMusicInfo) {
@@ -228,6 +298,16 @@ public final class LxSourceEngine implements AutoCloseable {
     }
 
     // ---------------------------------------------------------------- 供 JS 调用的方法（必须 public）
+
+    @HostAccess.Export
+    public void __lxOnUpdateAlert(String alertJson) {
+        try {
+            JsonObject alert = JsonUtil.object(alertJson);
+            updateAlert = alert.deepCopy();
+        } catch (Throwable ignored) {
+            updateAlert = null;
+        }
+    }
 
     @HostAccess.Export
     public void __lxOnInited(String infoJson) {

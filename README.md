@@ -47,6 +47,10 @@ Salt Player for Windows 创意工坊模组，用于载入 LX Music 自定义音�
 
 ### 升级说明
 
+SPW 1.21.0 封面诊断包沿用 `0.6.4`。导入 `plugin-com.lxs4spw.lx.source-0.6.4.spmod`，完全退出并重启 SPW。等待启动校准约 15 秒，打开包含 LX 映射曲目的曲库或歌单，滚动列表并播放一首，再到 LX 音源页点击“复制诊断”。确认同时出现 `插件版本：0.6.4` 和 `诊断构建：cover-14`。若缺少构建标识，请核对本地包和 Steam 订阅版，只启用目标包。无需清空配置或曲库。详见[诊断字段说明](docs/HOST-COMPATIBILITY.md#诊断)。
+
+如果报告里只有 `0.6.4`，没有 `cover-14`，可使用 [Windows 同版本安装包](docs/HOST-COMPATIBILITY.md#同版本安装)。先完全退出 SPW，解压整个 ZIP，双击 `Install.cmd`，重启 SPW 后再双击 `Check.cmd`。
+
 从 `0.5.0` 及更早版本升级至 `0.5.1` 以后版本，需要退出一次 SPW，再替换旧插件包。旧版尚未包含热更新所需的资源停止与类加载器关闭逻辑，运行中的 `lib` JAR 可能阻止宿主移动插件目录。
 
 从 `0.5.1` 开始，后续版本可在宿主模组管理中使用 `.spmod` 热更新。插件会先停止回环服务、后台任务、GraalJS 上下文和宿主 Hook，再关闭旧版类加载器。配置、权限、下载任务与曲库映射保持原样。
@@ -96,9 +100,9 @@ pwsh -NoProfile -File tools\install-local.ps1 -WaitForExit
 
 ## 宿主兼容
 
-当前构建针对 Windows Steam 版 Salt Player for Windows 1.20.0 完成实机验证。宿主内部 Hook 随版本变化，具体能力 ID、入口和降级行为见 [docs/HOST-COMPATIBILITY.md](docs/HOST-COMPATIBILITY.md)。
+当前构建适配 Windows Steam 版 Salt Player for Windows 1.21.0，并保留 1.20.0 的封面入口。1.21.0 的曲库列表与播放器封面完成 Windows 实机验证；普通曲目继续委托宿主原工厂，插件停用和加载器切换会恢复原注册。宿主内部 Hook 随版本变化，具体能力 ID、入口和降级行为见 [docs/HOST-COMPATIBILITY.md](docs/HOST-COMPATIBILITY.md)。
 
-音源脚本运行在 GraalJS 协议兼容沙箱中，并非原版 LX Music 的 Electron 进程。音源页会显示 13 项环境检查结果：12 项由客户端直接验证，`vm_hash_mismatch` 在音源成功初始化时确认服务端严格检查通过。检查通过证明协议和桌面环境表面兼容，不等同于二进制层面的原版环境。
+音源脚本运行在 GraalJS 协议兼容沙箱中，并非原版 LX Music 的 Electron 进程。正式兼容基线为 LX Music Desktop `v2.12.7` 和 `v2.12.6`；音源页会显示当前协议版本、最近审计时间和 13 项环境检查结果。半年审计发现上游协议变化时会创建 GitHub 维护 issue，官方运行探针与基线更新流程见 [docs/LX-COMPATIBILITY-MAINTENANCE.md](docs/LX-COMPATIBILITY-MAINTENANCE.md)。
 
 SPW-Lyrics 已加载或待启动时，本插件检测冲突并停止接管富格式歌词，工作区切换到主窗口覆盖层。宿主升级后可在音源页复制兼容诊断，并通过 `tools\verify-host.ps1` 检查运行日志。
 

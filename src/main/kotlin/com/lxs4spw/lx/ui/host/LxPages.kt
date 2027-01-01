@@ -160,6 +160,34 @@ private fun LxSourcePage(session: LxWorkspaceSession) {
             LxButton("重新载入", session::reloadSource, glyph = LxGlyph.Refresh, enabled = !state.sourceBusy)
         }
 
+        LxSectionTitle("LX 协议基线", state.compatibilityStatus)
+        LxSection {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(state.compatibilityStatus, Modifier.weight(1f), color = SaltTheme.colors.subText,
+                    style = SaltTheme.textStyles.sub, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+        }
+
+        val updateLog = state.sourceUpdateLog
+        if (!updateLog.isNullOrBlank()) {
+            LxSectionTitle("音源更新提示", state.sourceUpdateName.ifBlank { "当前音源" })
+            LxSection {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(updateLog, style = SaltTheme.textStyles.sub)
+                    LxActionRow {
+                        if (!state.sourceUpdateUrl.isNullOrBlank()) {
+                            LxButton("打开更新页面", session::openSourceUpdatePage, primary = true,
+                                glyph = LxGlyph.Download)
+                        }
+                        LxButton("关闭提示", session::dismissSourceUpdate, glyph = LxGlyph.Exit)
+                    }
+                }
+            }
+        }
+
         LxSectionTitle("宿主兼容", state.hostStatus)
         LxSection {
             Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),

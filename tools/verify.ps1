@@ -32,12 +32,13 @@ try {
     if ($Live) { $env:SPW_LX_LIVE = '1' } else { Remove-Item Env:SPW_LX_LIVE -ErrorAction SilentlyContinue }
 
     $buildText = Get-Content -LiteralPath (Join-Path $root 'build.gradle.kts') -Raw
-    $versionMatch = [regex]::Match($buildText, 'version\s*=\s*"([^"]+)"')
-    if (-not $versionMatch.Success) { throw 'Cannot read the project version from build.gradle.kts' }
-    $projectVersion = $versionMatch.Groups[1].Value
+    $projectVersion = & (Join-Path $PSScriptRoot 'project-version.ps1')
     $openSourceMatch = [regex]::Match($buildText, 'PluginOpenSourceUrl\s*=\s*"([^"]+)"')
     if (-not $openSourceMatch.Success) { throw 'PluginOpenSourceUrl is absent from the spmod configuration' }
     $openSourceUrl = $openSourceMatch.Groups[1].Value
+
+    & pwsh -NoProfile -File (Join-Path $root 'tools\verify-lx-compat.ps1')
+    if ($LASTEXITCODE -ne 0) { throw "LX compatibility verification failed with exit code $LASTEXITCODE" }
 
     & .\gradlew.bat --no-daemon --console=plain clean test plugin
     if ($LASTEXITCODE -ne 0) { throw "Gradle verification failed with exit code $LASTEXITCODE" }
@@ -55,11 +56,13 @@ try {
         'classes/META-INF/MANIFEST.MF',
         'classes/META-INF/extensions.idx',
         'classes/preference_config.json',
+        'classes/lx-runtime-profile.json',
         'LICENSE',
         'THIRD_PARTY_NOTICES.md',
         'lib/js-language-25.0.1.jar',
         'lib/sqlite-jdbc-3.41.2.2.jar',
         'classes/com/lxs4spw/lx/ui/host/LxHostUi.class',
+        'classes/com/lxs4spw/lx/ui/host/HostUiEntry.class',
         'classes/com/lxs4spw/lx/ui/host/LxPagesKt.class',
         'classes/com/lxs4spw/lx/ui/host/LxWorkspaceSession.class',
         'classes/io/github/gaboron/spwhooks/navigation/HostUiDiscovery.class',
@@ -70,6 +73,9 @@ try {
         'classes/com/lxs4spw/lx/download/AudioMetadataWriter.class',
         'classes/com/lxs4spw/lx/library/MappingService.class',
         'classes/com/lxs4spw/lx/library/CoverService.class',
+        'classes/com/lxs4spw/lx/host/HostCoverHook.class',
+        'classes/com/lxs4spw/lx/host/HostCoverImageLoaderHook.class',
+        'classes/com/lxs4spw/lx/host/CoverDiagnostics.class',
         'classes/com/lxs4spw/lx/host/HostPlaybackCoverHook.class',
         'classes/com/lxs4spw/lx/host/HostCompatibility.class',
         'classes/com/lxs4spw/lx/playback/SpwLyricsCompat.class',

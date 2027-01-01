@@ -2,6 +2,8 @@ package com.lxs4spw.lx.stream;
 
 import com.lxs4spw.lx.core.ConfigStore;
 import com.lxs4spw.lx.core.Log;
+import com.lxs4spw.lx.host.CoverDiagnostics;
+import com.lxs4spw.lx.host.HostCompatibility;
 import com.lxs4spw.lx.library.CoverService;
 import com.lxs4spw.lx.library.TrackRecord;
 import com.lxs4spw.lx.library.TrackStore;
@@ -31,6 +33,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
+import static com.lxs4spw.lx.host.CoverDiagnostics.Event.*;
+
 /** 仅绑定 127.0.0.1 的音频 Range 桥，上游地址只保存在进程内。 */
 public final class StreamServer {
     private static final String TAG = "stream";
@@ -45,6 +49,7 @@ public final class StreamServer {
     private final Set<Socket> clients = ConcurrentHashMap.newKeySet();
     private final Map<String, CachedUrl> urlCache = new ConcurrentHashMap<>();
     private final AtomicLong served = new AtomicLong();
+    private final CoverDiagnostics diagnostics = HostCompatibility.covers();
     private final AtomicBoolean stopped = new AtomicBoolean();
     private volatile ServerSocket server;
     private volatile ExecutorService pool;
@@ -197,6 +202,16 @@ public final class StreamServer {
             return;
         }
         String id = path.substring(prefix.length());
+        if ("/cover/".equals(prefix)) {
+            diagnostics.count("HEAD".equals(method) ? HEAD : GET);
+            try {
+                serveCover(socket, method, id);
+            } catch (IOException | RuntimeException error) {
+                diagnostics.failure(HTTP_ERROR, error);
+                throw error;
+            }
+            return;
+        }
         if (id.isEmpty() || id.contains("/")) {
             respondText(socket, 404, "not found");
             return;
@@ -205,10 +220,6 @@ public final class StreamServer {
         if (track == null) {
             Log.w(TAG, "曲目映射不存在：" + id + "，请求 " + path);
             respondText(socket, 404, "unknown track");
-            return;
-        }
-        if ("/cover/".equals(prefix)) {
-            serveCover(socket, method, track);
             return;
         }
         String quality = queryParam(requestUri.getRawQuery(), "q");
@@ -234,11 +245,17 @@ public final class StreamServer {
         }
     }
 
-    private void serveCover(Socket socket, String method, TrackRecord track) throws IOException {
+    private void serveCover(Socket socket, String method, String id) throws IOException {
+        if (id.isEmpty() || id.contains("/") || TrackStore.get(id) == null) {
+            respondText(socket, 404, "unknown track");
+            diagnostics.count(NOT_FOUND);
+            return;
+        }
         served.incrementAndGet();
-        byte[] bytes = CoverService.coverForTrack(track.id());
+        byte[] bytes = CoverService.coverForTrack(id);
         if (bytes == null || bytes.length == 0) {
             respondText(socket, 404, "cover not found");
+            diagnostics.count(NOT_FOUND);
             return;
         }
         String type = imageType(bytes);
@@ -251,6 +268,7 @@ public final class StreamServer {
         out.write(head.getBytes(StandardCharsets.ISO_8859_1));
         if (!"HEAD".equals(method)) out.write(bytes);
         out.flush();
+        diagnostics.count(OK);
     }
 
     private static String imageType(byte[] bytes) {

@@ -1,6 +1,7 @@
 package com.lxs4spw.lx.library;
 
 import com.lxs4spw.lx.core.Log;
+import com.lxs4spw.lx.host.HostCompatibility;
 import com.lxs4spw.lx.host.HostDb;
 
 import java.nio.ByteBuffer;
@@ -13,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
 
@@ -28,11 +30,12 @@ public final class Library {
             "INSERT INTO Track (id,title,artist,album,albumArtist,genre,year,number,isFavorite,playCount,`order`,"
                     + "path,readable,size,addedTime,modifiedTime,coverRevision,duration,bitsPerSample,sampleRate,"
                     + "bitrate,audioHash,trackGain,trackPeak,albumGain,albumPeak) "
-                    + "VALUES (?,?,?,?,?,?,?,?,0,0,?,?,1,?,?,?,0,?,0,0,0,'',0,1,0,1) "
+                    + "VALUES (?,?,?,?,?,?,?,?,0,0,?,?,1,?,?,?,?,?,0,0,0,'',0,1,0,1) "
                     + "ON CONFLICT(id) DO UPDATE SET title=excluded.title, artist=excluded.artist, album=excluded.album,"
                     + " albumArtist=excluded.albumArtist, genre=excluded.genre, year=excluded.year,"
                     + " number=excluded.number, `order`=excluded.`order`, path=excluded.path, readable=1,"
                     + " size=excluded.size, modifiedTime=excluded.modifiedTime, duration=excluded.duration,"
+                    + " coverRevision=MAX(Track.coverRevision,excluded.coverRevision),"
                     + " bitsPerSample=excluded.bitsPerSample, sampleRate=excluded.sampleRate, bitrate=excluded.bitrate";
 
     private static final String ALBUM_UPSERT =
@@ -240,7 +243,8 @@ public final class Library {
                 String coverUrl = baseUrl == null || baseUrl.isBlank() ? "" : baseUrl + "/cover/" + track.id();
                 int n = sql.execUpdate(
                         TRACK_UPSERT, trackId, text(track.title(), "未知曲目"), artist, album, artist, "", 0L, 0L,
-                        trackOrder++, prepared.path(), prepared.size(), now, PINNED_MODIFIED_TIME, track.durationMs());
+                        trackOrder++, prepared.path(), prepared.size(), now, PINNED_MODIFIED_TIME,
+                        prepared.path().startsWith("http://127.0.0.1:") ? 1 : 0, track.durationMs());
                 if (n != 1) throw new IllegalStateException("曲目写入未生效：" + track.id());
                 sql.execUpdate("DELETE FROM TrackArtist WHERE trackId=?", trackId);
                 for (String name : artists(artist)) {
@@ -345,40 +349,67 @@ public final class Library {
     }
 
     public static int countTracks() {
-        try {
-            Long n = HostDb.onHost(sql -> sql.queryLong("SELECT COUNT(*) FROM Track WHERE id GLOB ?", ID_PREFIX + "*"), false);
-            return n == null ? 0 : n.intValue();
-        } catch (Throwable t) { return 0; }
+        return mappedTracks().orElse(0);
     }
 
     public static int countPlaylists() {
-        try {
-            Long n = HostDb.onHost(sql -> sql.queryLong("SELECT COUNT(*) FROM Playlist WHERE id GLOB ?", PLAYLIST_PREFIX + "*"), false);
-            return n == null ? 0 : n.intValue();
-        } catch (Throwable t) { return 0; }
+        return mappedPlaylists().orElse(0);
     }
 
-    /** 修复旧版同步留下的专辑/艺术家音频地址，把它们切换到封面端点。 */
+    static OptionalInt mappedTracks() {
+        return mappedCount("SELECT COUNT(*) FROM Track WHERE id GLOB ?", ID_PREFIX);
+    }
+
+    static OptionalInt mappedPlaylists() {
+        return mappedCount("SELECT COUNT(*) FROM Playlist WHERE id GLOB ?", PLAYLIST_PREFIX);
+    }
+
+    private static OptionalInt mappedCount(String query, String prefix) {
+        try {
+            Long n = HostDb.onHost(sql -> sql.queryLong(query, prefix + "*"), false);
+            return n == null ? OptionalInt.empty() : OptionalInt.of(n.intValue());
+        } catch (Throwable t) { return OptionalInt.empty(); }
+    }
+
+    // 旧版本可能已经缓存了无封面的结果。只为 ID 与回环地址一致的旧 LX 行更新一次。
+    private static final String REPAIR_TRACK_COVER =
+            "UPDATE Track SET coverRevision=1 WHERE coverRevision=0 AND id GLOB 'lx-?*'"
+                    + " AND path GLOB ('http://127.0.0.1:*/lx/' || substr(id,4) || '[?]*')";
+
+    /** 修复旧版行封面缓存版本以及专辑、艺术家的封面地址。 */
     public static int repairCoverLinks(String baseUrl) {
-        if (!HostDb.available() || baseUrl == null || baseUrl.isBlank()) return 0;
+        var diagnostics = HostCompatibility.covers();
+        boolean available = HostDb.available();
+        if (!available || baseUrl == null || baseUrl.isBlank()) {
+            diagnostics.repairSkipped(available);
+            return 0;
+        }
+        record Changes(int rows, int albums, int artists) {}
         String coverBase = baseUrl + "/cover/";
         long now = System.currentTimeMillis();
         try {
-            Integer changed = HostDb.onHost(sql -> {
+            Changes changed = HostDb.onHost(sql -> {
                 int albums = sql.execUpdate(REPAIR_ALBUM_COVER,
                         coverBase, ID_PREFIX + "*", now, ID_PREFIX + "*");
                 int artists = sql.execUpdate(REPAIR_ARTIST_COVER,
                         coverBase, ID_PREFIX + "*", now, ID_PREFIX + "*");
-                return albums + artists;
+                int rows = sql.execUpdate(REPAIR_TRACK_COVER);
+                return new Changes(rows, albums, artists);
             }, true);
-            int count = changed == null ? 0 : changed;
+            if (changed == null) {
+                diagnostics.repairFailed(null);
+                return 0;
+            }
+            diagnostics.repaired(changed.rows(), changed.albums(), changed.artists());
+            int count = changed.rows() + changed.albums() + changed.artists();
             if (count > 0) {
                 HostDb.checkpoint("PASSIVE");
-                Log.i(TAG, "已修复 " + count + " 个专辑或艺术家封面地址");
+                Log.i(TAG, "已修复 " + count + " 条曲库封面记录");
             }
             return count;
         } catch (Throwable t) {
-            Log.w(TAG, "修复封面地址失败：" + HostDb.brief(t));
+            diagnostics.repairFailed(t);
+            Log.w(TAG, "修复封面地址失败：" + t.getClass().getName());
             return 0;
         }
     }

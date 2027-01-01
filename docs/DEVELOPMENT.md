@@ -43,6 +43,14 @@ $env:SPW_LX_SOURCE_URL = "https://example.com/lx-source"
 
 平台歌单与封面联调分别使用 `SPW_LX_PLAYLIST_LIVE=1` 和 `SPW_LX_COVER_LIVE=1`。不得把真实地址和凭据写入持久化测试配置。
 
+单独验证主窗口导航时，可将 `SPW_LX_HOST_ARCHIVE` 指向本机 SPW 宿主归档或解包后的类目录。只运行下面的测试，无需配置真实音源。默认要求找到完整的内嵌导航。专门验证缺少页面调用方的旧版快照时，在当前终端设置 `$env:SPW_LX_EXPECT_OVERLAY = "1"`，此时要求唯一顶部入口可用且内嵌导航不可用。验证后移除该环境变量。宿主文件不提交到仓库。
+
+```powershell
+$env:SPW_LX_LIVE = "1"
+$env:SPW_LX_HOST_ARCHIVE = (Resolve-Path 'reference/host-classes').Path
+.\gradlew.bat test --tests 'com.lxs4spw.lx.ui.host.HostNavigationIntegrationTest'
+```
+
 宿主运行后的日志验收：
 
 ```powershell
@@ -71,3 +79,8 @@ Hook 注册、回环服务、下载队列、GraalJS 上下文和后台线程都�
 ## 隐私规则
 
 日志与诊断摘要不得输出完整音源查询参数、访问密钥、账号 Token 或私人路径。新增网络请求、错误信息和界面诊断时需要检查日志脱敏。
+
+
+## LX Music 兼容维护
+
+协议基线位于 `compatibility/lx-music`，运行配置位于 `src/main/resources/lx-runtime-profile.json`。修改 `lx-bootstrap.js`、音源能力归一化、响应限制或环境探针时，必须同时更新契约、基线测试和 `src/test/resources/lx-compat` 夹具。半年审计、官方运行探针和基线更新步骤见 `docs/LX-COMPATIBILITY-MAINTENANCE.md`。

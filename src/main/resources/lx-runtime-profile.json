@@ -1,0 +1,187 @@
+{
+  "schemaVersion": 1,
+  "upstream": "lyswhut/lx-music-desktop",
+  "latestStable": "v2.12.7",
+  "previousStable": "v2.12.6",
+  "latestCommit": "84b463818107c13933505d937519f3554225f537",
+  "previousCommit": "ad95d5091c9ed689fa72b5e5c849df65f5a679ce",
+  "electron": "43.8.13",
+  "chromium": "150.0.7871.250",
+  "protocolVersion": "2.0.0",
+  "environment": "desktop",
+  "checkedAt": "2026-12-29T00:00:00Z",
+  "nextAuditDue": "2027-01-15T03:00:00Z",
+  "eventNames": {
+    "request": "request",
+    "inited": "inited",
+    "updateAlert": "updateAlert"
+  },
+  "supportedSources": [
+    "kw",
+    "kg",
+    "tx",
+    "wy",
+    "mg",
+    "local"
+  ],
+  "sourceRules": {
+    "kw": {
+      "actions": [
+        "musicUrl"
+      ],
+      "qualities": [
+        "128k",
+        "320k",
+        "flac",
+        "flac24bit"
+      ]
+    },
+    "kg": {
+      "actions": [
+        "musicUrl"
+      ],
+      "qualities": [
+        "128k",
+        "320k",
+        "flac",
+        "flac24bit"
+      ]
+    },
+    "tx": {
+      "actions": [
+        "musicUrl"
+      ],
+      "qualities": [
+        "128k",
+        "320k",
+        "flac",
+        "flac24bit"
+      ]
+    },
+    "wy": {
+      "actions": [
+        "musicUrl"
+      ],
+      "qualities": [
+        "128k",
+        "320k",
+        "flac",
+        "flac24bit"
+      ]
+    },
+    "mg": {
+      "actions": [
+        "musicUrl"
+      ],
+      "qualities": [
+        "128k",
+        "320k",
+        "flac",
+        "flac24bit"
+      ]
+    },
+    "local": {
+      "actions": [
+        "musicUrl",
+        "lyric",
+        "pic"
+      ],
+      "qualities": []
+    }
+  },
+  "request": {
+    "defaultTimeoutMs": 60000,
+    "maxTimeoutMs": 60000,
+    "responseFields": [
+      "statusCode",
+      "statusMessage",
+      "headers",
+      "bytes",
+      "raw",
+      "body"
+    ]
+  },
+  "limits": {
+    "musicUrlLength": 2048,
+    "lyricLength": 51200,
+    "translatedLyricLength": 5120,
+    "romanLyricLength": 5120,
+    "wordLyricLength": 8192,
+    "updateLogLength": 1024,
+    "updateUrlLength": 1024
+  },
+  "environmentChecks": [
+    "lx_structure",
+    "desktop_dom",
+    "invalid_env",
+    "api_hook",
+    "util_probe",
+    "util_md5_mismatch",
+    "stack_anomaly",
+    "node_process",
+    "deno_bun",
+    "cjs_require",
+    "code_tamper",
+    "timing_debug",
+    "vm_hash_mismatch"
+  ],
+  "parityClasses": {
+    "exact": [
+      "apiSurface",
+      "eventNames",
+      "sourceRules",
+      "responseLimits",
+      "requestResponseFields"
+    ],
+    "normalized": [
+      "navigatorStableFields",
+      "userAgentShape",
+      "timingBounds",
+      "stackCategories"
+    ],
+    "different": [
+      "graaljsEngine",
+      "hostApplicationIdentity"
+    ],
+    "unobservable": [
+      "electronNativeBindings",
+      "chromiumInternalState",
+      "v8InternalHeapLayout"
+    ]
+  },
+  "navigator": {
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) lx-music-desktop/2.12.7 Chrome/150.0.7871.250 Electron/43.8.13 Safari/537.36",
+    "appVersion": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) lx-music-desktop/2.12.7 Chrome/150.0.7871.250 Electron/43.8.13 Safari/537.36",
+    "appName": "Netscape",
+    "platform": "Win32",
+    "vendor": "",
+    "product": "Gecko",
+    "language": "zh-CN",
+    "languages": [
+      "zh-CN",
+      "zh",
+      "en"
+    ],
+    "webdriver": false,
+    "onLine": true,
+    "hardwareConcurrency": 4,
+    "deviceMemory": 8,
+    "cookieEnabled": true,
+    "maxTouchPoints": 0
+  },
+  "screen": {
+    "width": 1280,
+    "height": 720,
+    "availWidth": 1280,
+    "availHeight": 720,
+    "colorDepth": 24,
+    "pixelDepth": 24,
+    "devicePixelRatio": 1
+  },
+  "timingMaxMs": 1500,
+  "unknownFields": [
+    "electronNativeBindings",
+    "chromiumInternalState",
+    "v8InternalHeapLayout"
+  ]
+}

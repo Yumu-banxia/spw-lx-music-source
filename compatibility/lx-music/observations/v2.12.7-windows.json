@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "upstream": "lyswhut/lx-music-desktop",
+  "tag": "v2.12.7",
+  "platform": "windows",
+  "status": "pending-capture",
+  "capturedAt": null,
+  "captureSource": "official-lx-music-desktop",
+  "report": null,
+  "note": "Run tools/capture-lx-runtime.ps1 and import tools/lx-runtime-probe-source.js in official LX Music to replace this pending observation."
+}

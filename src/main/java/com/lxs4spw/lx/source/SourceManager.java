@@ -5,6 +5,7 @@ import com.lxs4spw.lx.core.ConfigStore;
 import com.lxs4spw.lx.core.JsonUtil;
 import com.lxs4spw.lx.core.Log;
 import com.lxs4spw.lx.host.HostCompatibility;
+import com.lxs4spw.lx.library.CatalogPlatforms;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,6 +17,7 @@ public final class SourceManager {
     private static volatile LxSourceEngine engine;
     private static volatile String lastError = "";
     private static volatile String lastLabel = "未载入";
+    private static volatile JsonObject lastUpdateAlert;
 
     private SourceManager() {}
 
@@ -28,7 +30,12 @@ public final class SourceManager {
                 engine = created;
                 lastLabel = script.label();
                 lastError = "";
-                HostCompatibility.set("source-engine", "LX 音源引擎", HostCompatibility.CapabilityStatus.AVAILABLE, lastLabel);
+                lastUpdateAlert = created.peekUpdateAlert();
+
+                // 分享诊断时只列插件识别的平台，不复制脚本自定义名称、作者或异常正文。
+                var platforms = CatalogPlatforms.ALL.stream().filter(created::supportsPlatform).toList();
+                String sourceSummary = "已载入，支持的目录平台=" + (platforms.isEmpty() ? "无" : String.join(",", platforms));
+                HostCompatibility.set("source-engine", "LX 音源引擎", HostCompatibility.CapabilityStatus.AVAILABLE, sourceSummary);
                 try {
                     JsonObject environment = created.runtimeEnvironmentReport();
                     int totalPassed = (int) JsonUtil.num(environment, "totalPassed");
@@ -43,7 +50,7 @@ public final class SourceManager {
                             ? environment.get("probeElapsedMs").getAsDouble() : 0;
                     String summary = totalPassed + "/" + totalChecks + "，本地 12 项 + 服务端 VM 哈希 1 项，探针 "
                             + String.format(java.util.Locale.ROOT, "%.1f ms", elapsed)
-                            + ""
+                            + "；" + LxRuntimeProfile.loadDefault().summary()
                             + (failed.isEmpty() ? "" : "；未通过 " + String.join(",", failed));
                     HostCompatibility.set("source-runtime", "LX 运行环境",
                             JsonUtil.bool(environment, "allPassed", false) ? HostCompatibility.CapabilityStatus.AVAILABLE : HostCompatibility.CapabilityStatus.DEGRADED,
@@ -51,16 +58,14 @@ public final class SourceManager {
                     Log.i(TAG, "音源运行环境检查：" + summary);
                 } catch (Throwable probeError) {
                     HostCompatibility.set("source-runtime", "LX 运行环境", HostCompatibility.CapabilityStatus.DEGRADED,
-                            "探针失败：" + probeError.getMessage());
-                    Log.w(TAG, "音源运行环境探针失败", probeError);
+                            "探针失败：" + probeError.getClass().getName());
                 }
-                Log.i(TAG, "已载入 LX 音源：" + lastLabel + "，支持平台 "
-                        + String.join(",", created.declaredSources().keySet()));
+                Log.i(TAG, "LX 音源" + sourceSummary);
                 return created;
             } catch (Throwable t) {
                 lastError = t.getMessage() == null ? t.toString() : t.getMessage();
-                Log.w(TAG, "载入 LX 音源失败：" + lastError, t);
-                HostCompatibility.set("source-engine", "LX 音源引擎", HostCompatibility.CapabilityStatus.UNAVAILABLE, lastError);
+                HostCompatibility.set("source-engine", "LX 音源引擎", HostCompatibility.CapabilityStatus.UNAVAILABLE,
+                        "载入失败：" + t.getClass().getName());
                 throw new IllegalStateException(lastError, t);
             }
         }
@@ -90,6 +95,25 @@ public final class SourceManager {
         return lastError;
     }
 
+    public static String compatibilitySummary() {
+        return LxRuntimeProfile.loadDefault().summary();
+    }
+
+    public static JsonObject updateAlert() {
+        LxSourceEngine current = engine;
+        if (current != null) {
+            JsonObject currentAlert = current.peekUpdateAlert();
+            if (currentAlert != null) lastUpdateAlert = currentAlert;
+        }
+        return lastUpdateAlert == null ? null : lastUpdateAlert.deepCopy();
+    }
+
+    public static void dismissUpdateAlert() {
+        lastUpdateAlert = null;
+        LxSourceEngine current = engine;
+        if (current != null) current.clearUpdateAlert();
+    }
+
     public static void close() {
         synchronized (LOCK) {
             closeLocked();
@@ -97,6 +121,7 @@ public final class SourceManager {
     }
 
     private static void closeLocked() {
+        lastUpdateAlert = null;
         LxSourceEngine old = engine;
         engine = null;
         if (old != null) {

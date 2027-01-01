@@ -100,7 +100,7 @@ class LxSourceEngineTest {
     }
 
     @Test
-    void supportsLyricAndPicActions() {
+    void supportsLocalLyricAndPicActions() {
         String script = META + """
                 const { EVENT_NAMES, on, send } = window.lx;
                 on(EVENT_NAMES.request, ({ action }) => {
@@ -110,18 +110,117 @@ class LxSourceEngineTest {
                 });
                 send(EVENT_NAMES.inited, {
                   status: true,
-                  sources: { wy: { name: 'test', type: 'music', actions: ['musicUrl','lyric','pic'], qualitys: ['128k'] } }
+                  sources: { local: { name: 'test', type: 'music', actions: ['musicUrl','lyric','pic'], qualitys: [] } }
                 });
                 """;
         LxSourceScript source = new LxSourceScript("测试", "", "", "", "", script, Path.of("test.js"), 0);
-        JsonObject info = new JsonObject(); info.addProperty("source", "wy"); info.addProperty("songmid", "1");
+        JsonObject info = new JsonObject(); info.addProperty("source", "local"); info.addProperty("songmid", "1");
         try (LxSourceEngine engine = new LxSourceEngine(source)) {
-            assertTrue(engine.supportsAction("wy", "lyric"));
-            assertTrue(engine.supportsAction("wy", "pic"));
-            assertTrue(engine.requestAction("wy", "lyric", "128k", info).contains("[00:00.00]hello"));
-            assertEquals("https://example.test/cover.jpg", engine.requestAction("wy", "pic", "128k", info));
+            assertTrue(engine.supportsAction("local", "lyric"));
+            assertTrue(engine.supportsAction("local", "pic"));
+            assertTrue(engine.requestAction("local", "lyric", "128k", info).contains("[00:00.00]hello"));
+            assertEquals("https://example.test/cover.jpg", engine.requestAction("local", "pic", "128k", info));
+        }
+    }
+
+    @Test
+    void filtersOnlineActionsAndQualitysLikeOfficialPreload() {
+        String script = META + """
+                const { EVENT_NAMES, on, send } = window.lx;
+                on(EVENT_NAMES.request, () => Promise.resolve('https://example.test/audio'));
+                send(EVENT_NAMES.inited, {
+                  sources: { wy: { type: 'music', actions: ['musicUrl','lyric','pic'], qualitys: ['128k','unsupported'] } }
+                });
+                """;
+        LxSourceScript source = new LxSourceScript("测试", "", "", "", "", script, Path.of("test.js"), 0);
+        try (LxSourceEngine engine = new LxSourceEngine(source)) {
+            assertTrue(engine.supportsAction("wy", "musicUrl"));
+            assertFalse(engine.supportsAction("wy", "lyric"));
+            assertFalse(engine.supportsAction("wy", "pic"));
+            assertEquals(java.util.List.of("128k"), engine.qualities("wy"));
+        }
+    }
+
+    @Test
+    void exposesSourceUpdateAlert() {
+        String script = META + """
+                const { EVENT_NAMES, send } = window.lx;
+                send(EVENT_NAMES.updateAlert, {
+                  log: '音源 2.0.0 已发布',
+                  updateUrl: 'https://example.test/source-update'
+                });
+                send(EVENT_NAMES.inited, {
+                  sources: { wy: { type: 'music', actions: ['musicUrl'], qualitys: ['128k'] } }
+                });
+                """;
+        LxSourceScript source = new LxSourceScript("测试", "", "", "", "", script, Path.of("test.js"), 0);
+        try (LxSourceEngine engine = new LxSourceEngine(source)) {
+            JsonObject alert = engine.peekUpdateAlert();
+            assertNotNull(alert);
+            assertEquals("音源 2.0.0 已发布", alert.get("log").getAsString());
+            assertEquals("https://example.test/source-update", alert.get("updateUrl").getAsString());
+        }
+    }
+
+    @Test
+    void runtimeProfileIsBoundIntoProbeReport() {
+        String script = META + """
+                const { EVENT_NAMES, on, send } = window.lx;
+                on(EVENT_NAMES.request, () => Promise.resolve('https://example.test/audio'));
+                send(EVENT_NAMES.inited, {
+                  sources: { wy: { type: 'music', actions: ['musicUrl'], qualitys: ['128k'] } }
+                });
+                """;
+        LxSourceScript source = new LxSourceScript("测试", "", "", "", "", script, Path.of("test.js"), 0);
+        try (LxSourceEngine engine = new LxSourceEngine(source)) {
+            JsonObject report = engine.runtimeEnvironmentReport();
+            JsonObject compatibility = com.lxs4spw.lx.core.JsonUtil.obj(report, "compatibility");
+            assertNotNull(compatibility);
+            assertEquals("v2.12.7", com.lxs4spw.lx.core.JsonUtil.str(compatibility, "latestStable"));
+            assertEquals("2.0.0", com.lxs4spw.lx.core.JsonUtil.str(compatibility, "protocolVersion"));
         }
     }    @Test
+    void rejectsOverlongLyricResponse() {
+        String script = META + """
+                const { EVENT_NAMES, on, send } = window.lx;
+                on(EVENT_NAMES.request, () => Promise.resolve({ lyric: 'x'.repeat(51201) }));
+                send(EVENT_NAMES.inited, {
+                  sources: { local: { type: 'music', actions: ['lyric'], qualitys: [] } }
+                });
+                """;
+        LxSourceScript source = new LxSourceScript("测试", "", "", "", "", script, Path.of("test.js"), 0);
+        JsonObject info = new JsonObject(); info.addProperty("source", "local");
+        try (LxSourceEngine engine = new LxSourceEngine(source)) {
+            assertFalse(engine.supportsAction("local", "musicUrl"));
+            assertThrows(IllegalStateException.class, () -> engine.requestAction("local", "lyric", "128k", info));
+        }
+    }
+
+    @Test
+    void dropsInvalidOptionalLyricFields() {
+        String script = META + """
+                const { EVENT_NAMES, on, send } = window.lx;
+                on(EVENT_NAMES.request, () => Promise.resolve({
+                  lyric: '[00:00.00]main',
+                  tlyric: 'x'.repeat(5121),
+                  rlyric: '[00:00.00]roman',
+                  lxlyric: 'x'.repeat(8193)
+                }));
+                send(EVENT_NAMES.inited, {
+                  sources: { local: { type: 'music', actions: ['lyric'], qualitys: [] } }
+                });
+                """;
+        LxSourceScript source = new LxSourceScript("测试", "", "", "", "", script, Path.of("test.js"), 0);
+        JsonObject info = new JsonObject(); info.addProperty("source", "local");
+        try (LxSourceEngine engine = new LxSourceEngine(source)) {
+            JsonObject lyric = com.lxs4spw.lx.core.JsonUtil.object(engine.requestAction("local", "lyric", "128k", info));
+            assertTrue(lyric.get("tlyric").isJsonNull());
+            assertEquals("[00:00.00]roman", lyric.get("rlyric").getAsString());
+            assertTrue(lyric.get("lxlyric").isJsonNull());
+        }
+    }
+
+    @Test
     void exposesDesktopEnvironmentCompatibilityChecks() {
         String script = META + """
                 const { EVENT_NAMES, on, send } = window.lx;
@@ -152,4 +251,5 @@ class LxSourceEngineTest {
             assertTrue(report.get("probeElapsedMs").getAsDouble() < 1500.0);
             assertEquals("desktop", com.lxs4spw.lx.core.JsonUtil.str(report, "environment"));
         }
-    }}
+    }
+}

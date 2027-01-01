@@ -12,10 +12,7 @@ if ($Tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?$') {
     throw "Release tag must use the form v<semver>: $Tag"
 }
 
-$buildFile = Get-Content -LiteralPath (Join-Path $root 'build.gradle.kts') -Raw
-$versionMatch = [regex]::Match($buildFile, 'version\s*=\s*"([^"]+)"')
-if (-not $versionMatch.Success) { throw 'Cannot read project version from build.gradle.kts' }
-$projectVersion = $versionMatch.Groups[1].Value
+$projectVersion = & (Join-Path $PSScriptRoot 'project-version.ps1')
 if ($projectVersion -ne $tagVersion) {
     throw "Tag version $tagVersion does not match project version $projectVersion"
 }

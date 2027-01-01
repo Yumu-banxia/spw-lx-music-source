@@ -1,9 +1,11 @@
 (() => {
   let host = null;
   let source = null;
+  let profile = null;
   let requestHandler = null;
   let initialized = false;
-  const EVENT_NAMES = { request: 'request', inited: 'inited', updateAlert: 'updateAlert' };
+  let updateAlertShown = false;
+  let EVENT_NAMES = { request: 'request', inited: 'inited', updateAlert: 'updateAlert' };
   const RUNTIME_BASELINE = {
     dateNow: Date.now,
     jsonStringify: JSON.stringify,
@@ -249,22 +251,23 @@
       querySelectorAll() { return []; }
     });
 
+    const navProfile = profile.navigator || {};
     const navigator = Object.freeze({
-      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) SaltPlayerForWindows/1.20.0 SPW-LX-Source-Bridge/0.6.2 Chrome/144.0.0.0 Safari/537.36',
-      appVersion: '5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) SaltPlayerForWindows/1.20.0 SPW-LX-Source-Bridge/0.6.2 Chrome/144.0.0.0 Safari/537.36',
-      appName: 'Netscape',
-      platform: 'Win32',
-      vendor: '',
-      product: 'Gecko',
-      language: 'zh-CN',
-      languages: Object.freeze(['zh-CN', 'zh', 'en']),
-      webdriver: false,
-      onLine: true,
-      hardwareConcurrency: 4,
-      deviceMemory: 8,
-      cookieEnabled: true,
-      doNotTrack: null,
-      maxTouchPoints: 0
+      userAgent: navProfile.userAgent,
+      appVersion: navProfile.appVersion,
+      appName: navProfile.appName || 'Netscape',
+      platform: navProfile.platform || 'Win32',
+      vendor: navProfile.vendor || '',
+      product: navProfile.product || 'Gecko',
+      language: navProfile.language || 'zh-CN',
+      languages: Object.freeze(Array.from(navProfile.languages || ['zh-CN', 'zh', 'en'])),
+      webdriver: navProfile.webdriver === true,
+      onLine: navProfile.onLine !== false,
+      hardwareConcurrency: Number(navProfile.hardwareConcurrency || 4),
+      deviceMemory: Number(navProfile.deviceMemory || 8),
+      cookieEnabled: navProfile.cookieEnabled !== false,
+      doNotTrack: navProfile.doNotTrack == null ? null : navProfile.doNotTrack,
+      maxTouchPoints: Number(navProfile.maxTouchPoints || 0)
     });
 
     const performanceOrigin = host.__lxNanoTime();
@@ -300,12 +303,22 @@
     globalThis.navigator = navigator;
     globalThis.location = location;
     globalThis.history = history;
-    globalThis.screen = Object.freeze({ width: 1280, height: 720, availWidth: 1280, availHeight: 720, colorDepth: 24, pixelDepth: 24 });
-    globalThis.innerWidth = 1280;
-    globalThis.innerHeight = 720;
-    globalThis.outerWidth = 1280;
-    globalThis.outerHeight = 720;
-    globalThis.devicePixelRatio = 1;
+    const screenProfile = profile.screen || {};
+    const screenWidth = Number(screenProfile.width || 1280);
+    const screenHeight = Number(screenProfile.height || 720);
+    globalThis.screen = Object.freeze({
+      width: screenWidth,
+      height: screenHeight,
+      availWidth: Number(screenProfile.availWidth || screenWidth),
+      availHeight: Number(screenProfile.availHeight || screenHeight),
+      colorDepth: Number(screenProfile.colorDepth || 24),
+      pixelDepth: Number(screenProfile.pixelDepth || 24)
+    });
+    globalThis.innerWidth = screenWidth;
+    globalThis.innerHeight = screenHeight;
+    globalThis.outerWidth = screenWidth;
+    globalThis.outerHeight = screenHeight;
+    globalThis.devicePixelRatio = Number(screenProfile.devicePixelRatio || 1);
     globalThis.localStorage = makeStorage();
     globalThis.sessionStorage = makeStorage();
     globalThis.performance = performance;
@@ -360,7 +373,9 @@
     }
     const form = (options.form || options.formData) ? JSON.stringify(options.form || options.formData) : '';
     const method = String(options.method || 'GET').toUpperCase();
-    const timeout = typeof options.timeout === 'number' ? options.timeout : 60000;
+    const defaultTimeout = Number(profile.request && profile.request.defaultTimeoutMs || 60000);
+    const maxTimeout = Number(profile.request && profile.request.maxTimeoutMs || 60000);
+    const timeout = typeof options.timeout === 'number' ? Math.min(options.timeout, maxTimeout) : defaultTimeout;
     try {
       const raw = host.__lxDoRequest(String(url), method, JSON.stringify(headers),
         body == null ? '' : String(body), form, timeout | 0);
@@ -385,6 +400,7 @@
   }
 
   function installLx() {
+    EVENT_NAMES = profile.eventNames;
     const utils = {
       crypto: {
         aesEncrypt(buffer, mode, key, iv) {
@@ -415,8 +431,8 @@
     };
     const lx = {
       EVENT_NAMES,
-      version: '2.0.0',
-      env: 'desktop',
+      version: profile.protocolVersion,
+      env: profile.environment,
       currentScriptInfo: {
         name: source.name,
         description: source.description,
@@ -440,16 +456,16 @@
             return Promise.reject(new Error('Missing required parameter init info'));
           }
           const clean = {};
-          const allowed = ['kw', 'kg', 'tx', 'wy', 'mg', 'local'];
-          const allQuality = ['128k', '320k', 'flac', 'flac24bit'];
+          const allowed = Array.from(profile.supportedSources || []);
           for (const key of allowed) {
             const value = data.sources && data.sources[key];
-            if (!value || value.type !== 'music') continue;
+            const rule = profile.sourceRules && profile.sourceRules[key];
+            if (!value || value.type !== 'music' || !rule) continue;
             clean[key] = {
               name: value.name || key,
               type: 'music',
-              actions: Array.from(value.actions || []).filter(action => ['musicUrl', 'lyric', 'pic'].includes(action)),
-              qualitys: allQuality.filter(quality => Array.from(value.qualitys || []).includes(quality))
+              actions: Array.from(rule.actions || []).filter(action => Array.from(value.actions || []).includes(action)),
+              qualitys: Array.from(rule.qualities || []).filter(quality => Array.from(value.qualitys || []).includes(quality))
             };
           }
           initialized = true;
@@ -457,7 +473,22 @@
           host.__lxOnInited(JSON.stringify(clean));
           return Promise.resolve();
         }
-        if (eventName === EVENT_NAMES.updateAlert) return Promise.resolve();
+        if (eventName === EVENT_NAMES.updateAlert) {
+          if (updateAlertShown) return Promise.reject(new Error('The update alert can only be called once.'));
+          if (!data || typeof data !== 'object' || !data.log || typeof data.log !== 'string') {
+            return Promise.reject(new Error('log is required.'));
+          }
+          const logLimit = Number(profile.limits && profile.limits.updateLogLength || 1024);
+          const urlLimit = Number(profile.limits && profile.limits.updateUrlLength || 1024);
+          let log = data.log.length > logLimit ? data.log.substring(0, logLimit) + '...' : data.log;
+          let updateUrl = '';
+          if (typeof data.updateUrl === 'string' && data.updateUrl.length <= urlLimit && /^https?:\/\/\S/.test(data.updateUrl)) {
+            updateUrl = data.updateUrl;
+          }
+          updateAlertShown = true;
+          host.__lxOnUpdateAlert(JSON.stringify({ log, updateUrl }));
+          return Promise.resolve();
+        }
         return Promise.reject(new Error('The event is not supported: ' + eventName));
       },
       utils
@@ -480,9 +511,10 @@
     }
   }
 
-  globalThis.__lxInit = (hostObject, sourceJson) => {
+  globalThis.__lxInit = (hostObject, sourceJson, profileJson) => {
     host = hostObject;
     source = JSON.parse(sourceJson);
+    profile = JSON.parse(profileJson);
     installGlobals();
     installLx();
   };
@@ -497,7 +529,7 @@
     checks.desktop_dom = env !== 'desktop' || (typeof window !== 'undefined' &&
       typeof document !== 'undefined' && typeof navigator !== 'undefined' &&
       typeof document.createElement === 'function');
-    checks.invalid_env = env === 'desktop' || env === 'mobile' || env === 'any-listen';
+    checks.invalid_env = env === 'desktop';
     checks.api_hook = Date.now === RUNTIME_BASELINE.dateNow &&
       JSON.stringify === RUNTIME_BASELINE.jsonStringify &&
       Object.prototype.toString === RUNTIME_BASELINE.objectToString &&
@@ -524,10 +556,12 @@
     let sample = '';
     for (let i = 0; i < 32; i++) sample = lx.utils.crypto.md5('spw-lx-runtime-probe-' + i);
     const elapsedMs = performance.now() - started;
-    checks.timing_debug = Number.isFinite(elapsedMs) && elapsedMs <= 1500;
+    checks.timing_debug = Number.isFinite(elapsedMs) && elapsedMs <= Number(profile.timingMaxMs || 1500);
     checks.vm_hash_mismatch = host.__lxSourceInitAccepted() === true;
+    const expectedChecks = Array.from(profile.environmentChecks || Object.keys(checks));
+    for (const id of expectedChecks) if (!(id in checks)) checks[id] = false;
     const serverChecks = ['vm_hash_mismatch'];
-    const localChecks = Object.keys(checks).filter(key => !serverChecks.includes(key));
+    const localChecks = expectedChecks.filter(key => !serverChecks.includes(key));
     const localPassed = localChecks.filter(key => checks[key] === true).length;
     const serverPassed = serverChecks.filter(key => checks[key] === true).length;
     return {
@@ -535,6 +569,17 @@
       version: lx && lx.version,
       probeElapsedMs: elapsedMs,
       rawScriptLength: typeof rawScript === 'string' ? rawScript.length : 0,
+      compatibility: {
+        upstream: 'lyswhut/lx-music-desktop',
+        latestStable: profile.latestStable,
+        previousStable: profile.previousStable,
+        protocolVersion: profile.protocolVersion,
+        electron: profile.electron,
+        chromium: profile.chromium,
+        checkedAt: profile.checkedAt,
+        nextAuditDue: profile.nextAuditDue,
+        parityClasses: profile.parityClasses
+      },
       checks,
       localPassed,
       localTotal: localChecks.length,
@@ -542,7 +587,7 @@
       serverTotal: serverChecks.length,
       serverChecks,
       totalPassed: localPassed + serverPassed,
-      totalChecks: Object.keys(checks).length,
+      totalChecks: expectedChecks.length,
       allPassed: localPassed === localChecks.length && serverPassed === serverChecks.length
     };
   };

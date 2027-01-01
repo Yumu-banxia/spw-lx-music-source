@@ -59,9 +59,9 @@ public final class LxPlugin extends SpwPlugin {
         try {
             Path dataDir = PluginPaths.dataDir();
             Log.init(dataDir);
-            HostCompatibility.start(getPluginContext().getSpwVersion());
-            Log.i(TAG, "启动：SPW " + getPluginContext().getSpwVersion() + "，插件 "
-                    + getPluginContext().getPluginVersion() + "，数据目录 " + dataDir);
+            PluginContext context = getPluginContext();
+            HostCompatibility.start(context.getSpwVersion(), context.getPluginVersion());
+            Log.i(TAG, "启动：SPW " + context.getSpwVersion() + "，插件 " + context.getPluginVersion());
 
             HostWorker.get().start();
             TrackStore.init(dataDir);
@@ -70,7 +70,9 @@ public final class LxPlugin extends SpwPlugin {
             String baseUrl = StreamServer.get() == null ? null : StreamServer.get().baseUrl();
             Log.i(TAG, "回环服务：" + (baseUrl == null ? "未启动" : baseUrl) + "（端口 " + port + "）");
             HostCompatibility.set("stream-loopback", "回环音频服务", port > 0 ? HostCompatibility.CapabilityStatus.AVAILABLE : HostCompatibility.CapabilityStatus.UNAVAILABLE, baseUrl == null ? "监听失败" : baseUrl);
-            HostCompatibility.set("library-db", "宿主曲库桥", HostDb.available() ? HostCompatibility.CapabilityStatus.AVAILABLE : HostCompatibility.CapabilityStatus.UNAVAILABLE, HostDb.dbPath().toString());
+            HostCompatibility.set("library-db", "宿主曲库桥",
+                    HostDb.available() ? HostCompatibility.CapabilityStatus.AVAILABLE : HostCompatibility.CapabilityStatus.UNAVAILABLE,
+                    HostDb.dbPath().getFileName().toString());
 
             worker = Executors.newSingleThreadExecutor(r -> {
                 Thread t = new Thread(r, "spw-lx-worker");
@@ -116,6 +118,7 @@ public final class LxPlugin extends SpwPlugin {
                     try {
                         MappingService.reconcileAfterStartup(0);
                     } catch (Throwable t) {
+                        HostCompatibility.covers().calibrationFailed(t);
                         Log.d(TAG, "启动映射校准失败：" + t);
                     }
                 });

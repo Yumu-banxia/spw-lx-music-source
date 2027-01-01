@@ -2,20 +2,68 @@ package com.lxs4spw.lx;
 
 import com.lxs4spw.lx.catalog.CatalogSearch;
 import com.lxs4spw.lx.core.PluginPaths;
+import com.lxs4spw.lx.host.HostCompatibility;
 import com.lxs4spw.lx.library.CoverService;
+import com.lxs4spw.lx.library.TrackRecord;
 import com.lxs4spw.lx.library.TrackStore;
 import com.lxs4spw.lx.stream.StreamServer;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import com.sun.net.httpserver.HttpServer;
 import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class CoverServiceTest {
+    @Test
+    void recordsNetworkAndCacheOutcomesWithoutSendingTrackDataToDiagnostics(@TempDir Path temp) throws Exception {
+        HostCompatibility.start("1.21.0", "0.6.4");
+        var local = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0, 0, 0, 0};
+        local.createContext("/", exchange -> {
+            try (exchange) {
+                String path = exchange.getRequestURI().getPath();
+                byte[] body = path.equals("/ok") ? png : new byte[]{1, 2, 3, 4};
+                exchange.sendResponseHeaders(path.equals("/error") ? 503 : 200, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        local.start();
+        PluginPaths.setDataDir(temp);
+        TrackStore.init(temp);
+        try {
+            String base = "http://127.0.0.1:" + local.getAddress().getPort();
+            for (String path : List.of("ok", "invalid", "error", "blank")) {
+                TrackStore.putAll(List.of(new TrackRecord("test_" + path, "local", "Private title", "", "", 0,
+                        path.equals("blank") ? "" : base + "/" + path + "?test=private-query", null)));
+            }
+            assertArrayEquals(png, CoverService.coverForTrack("test_ok"));
+            assertArrayEquals(png, CoverService.coverForTrack("test_ok"));
+            for (String id : List.of("test_invalid", "test_blank", "missing", "test_error")) {
+                assertNull(CoverService.coverForTrack(id));
+            }
+            String report = HostCompatibility.reportText();
+            assertTrue(report.contains("请求=6，缓存命中=1，下载成功=1，无记录=1，无地址=1"));
+            assertTrue(report.contains("最近下载 HTTP=503"));
+            assertTrue(report.contains("下载失败=1，非图片=1"));
+            assertFalse(report.contains("test_ok"));
+            assertFalse(report.contains("Private title"));
+            assertFalse(report.contains(base));
+            assertFalse(report.contains("private-query"));
+        } finally {
+            local.stop(0);
+            TrackStore.clear();
+            PluginPaths.setDataDir(null);
+        }
+    }
+
     @Test
     void normalizesPlatformCoverTemplates() {
         assertEquals("https://img1.kuwo.cn/star/albumcover/120/s3s94/93/211513640.jpg",

@@ -25,6 +25,7 @@ import java.awt.FileDialog
 import java.awt.Frame
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
+import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.ExecutorService
@@ -45,6 +46,22 @@ internal class LxWorkspaceSession : AutoCloseable {
         } catch (t: Throwable) {
             state.sourceStatus = "复制诊断失败：${brief(t)}"
         }
+    }
+
+    fun openSourceUpdatePage() {
+        val url = state.sourceUpdateUrl ?: return
+        try {
+            if (Desktop.isDesktopSupported()) Desktop.getDesktop().browse(URI.create(url))
+        } catch (t: Throwable) {
+            state.sourceStatus = "打开音源更新页面失败：" + brief(t)
+        }
+    }
+
+    fun dismissSourceUpdate() {
+        SourceManager.dismissUpdateAlert()
+        state.sourceUpdateLog = null
+        state.sourceUpdateUrl = null
+        state.sourceUpdateName = ""
     }
 
     fun refreshAll() {

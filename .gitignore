@@ -6,6 +6,7 @@ build/
 *.iml
 local.properties
 /reference/
+/System.Management.Automation.Internal.Host.InternalHost/
 *.spmod
 *.tmp
 *.log

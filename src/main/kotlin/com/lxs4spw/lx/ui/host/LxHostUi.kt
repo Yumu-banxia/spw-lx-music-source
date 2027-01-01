@@ -154,29 +154,38 @@ internal class HostUiIntegration : AutoCloseable {
     fun statusText(): String = status
 
     private fun discover() {
-        if (stopped || !hasPermission()) {
-            EventQueue.invokeLater { release("缺少宿主界面修改权限") }
+        if (stopped) return
+        if (!hasPermission()) {
+            EventQueue.invokeLater { if (!stopped) release("缺少宿主界面修改权限") }
             return
         }
         try {
             val host = WorkshopApi.instance.javaClass
             val index = HostBytecodeIndex.read(host)
-            val targets = HostUiDiscovery.discover(index)
+            val targets = HostUiEntry.discover(index)
             EventQueue.invokeLater {
                 if (!stopped) install(targets, host.classLoader)
             }
         } catch (error: Throwable) {
-            if (error is InterruptedException) return
+            // 插件停用会中断字节码扫描，Helper 也可能抛出 IOException 或 CancellationException。
+            if (stopped || Thread.currentThread().isInterrupted || error is InterruptedException) return
             Log.w("host-ui", "宿主界面发现失败：$error", error)
-            EventQueue.invokeLater { release("宿主界面发现失败：${brief(error)}") }
+            EventQueue.invokeLater { if (!stopped) release("宿主界面发现失败：${brief(error)}") }
         }
     }
 
-    private fun install(targets: HostUiDiscovery.Targets, loader: ClassLoader) {
-        val bridge = LxHostBridge(targets, loader, workspace)
+    private fun install(entry: HostUiEntry, loader: ClassLoader) {
+        val lyricsConflict = HostCompatibility.spwLyricsUiConflict()
+        var overlayReason = if (lyricsConflict) "SPW-Lyrics 已启动或待启动" else "未找到完整导航入口"
+        val bridge = if (lyricsConflict) null else entry.inlineTargets?.let {
+            runCatching { LxHostBridge(it, loader, workspace) }.onFailure { error ->
+                overlayReason = "内嵌页面绑定失败（${error.javaClass.simpleName}）"
+                Log.w("host-ui", "内嵌页面绑定失败，切换主窗口覆盖层：${brief(error)}")
+            }.getOrNull()
+        }
         val activeHooks = LxHostHooks(bridge, workspace)
         try {
-            activeHooks.installEntry()
+            activeHooks.installEntry(entry, loader)
         } catch (error: Throwable) {
             activeHooks.close()
             workspace.available = false
@@ -189,7 +198,7 @@ internal class HostUiIntegration : AutoCloseable {
             return
         }
 
-        var mode = if (HostCompatibility.spwLyricsUiConflict()) {
+        var mode = if (bridge == null) {
             WorkspaceHostMode.OVERLAY
         } else {
             WorkspaceHostMode.INLINE
@@ -200,13 +209,14 @@ internal class HostUiIntegration : AutoCloseable {
             } catch (error: Throwable) {
                 activeHooks.closeInline()
                 mode = WorkspaceHostMode.OVERLAY
+                overlayReason = "内嵌 Hook 安装失败（${error.javaClass.simpleName}）"
                 Log.w("host-ui", "宿主内嵌页面不可用，切换主窗口覆盖层：${brief(error)}", error)
             }
         }
 
         hooks = activeHooks
         workspace.mode = mode
-        workspace.beforeOpen = if (mode == WorkspaceHostMode.INLINE) bridge::enter else ({})
+        workspace.beforeOpen = if (mode == WorkspaceHostMode.INLINE && bridge != null) bridge::enter else ({})
         workspace.available = true
         status = "宿主入口已就绪；工作区${mode.label}"
         HostCompatibility.set(
@@ -217,7 +227,7 @@ internal class HostUiIntegration : AutoCloseable {
             if (mode == WorkspaceHostMode.INLINE) HostCompatibility.CapabilityStatus.AVAILABLE
             else HostCompatibility.CapabilityStatus.DEGRADED,
             if (mode == WorkspaceHostMode.INLINE) "宿主内嵌页面"
-            else "SPW-Lyrics 活动或内嵌不可用，使用主窗口覆盖层",
+            else "$overlayReason，使用主窗口覆盖层",
         )
         Log.i("host-ui", "LX 音源中心已接入宿主主窗口，工作区模式=${mode.label}")
         if (workspace.pendingOpen) {
@@ -256,7 +266,6 @@ internal class LxHostBridge(
     private val loader: ClassLoader,
     private val workspace: LxWorkspace,
 ) {
-    private val caption = method(targets.captionControl())
     private val pageMethod = method(targets.page().target())
     private val navigate = method(targets.navigate())
     private val collapsePlayer = method(targets.collapsePlayer())
@@ -322,39 +331,41 @@ internal class LxHostBridge(
     fun HostPage() {
         pageMethod.invoke(null, currentComposer, 0)
     }
-
-    @Composable
-    fun Entry() {
-        if (!ready()) capture(currentComposer)
-        val active = workspace.session.state.active
-        if (active && !workspace.inlineComposed) HostLxDialog(this, workspace)
-        val icon: @Composable BoxScope.() -> Unit = {
-            LxGlyphIcon(LxGlyph.Music, SaltTheme.colors.text, Modifier.align(Alignment.Center).size(20.dp))
-        }
-        caption.invoke(null, { Log.i("host-ui", "顶部 LX 音源入口被点击"); workspace.open() }, "LX 音源", Modifier, true, null, 0f, icon, currentComposer, 0, 32)
-    }
 }
 
 internal class LxHostHooks(
-    private val bridge: LxHostBridge,
+    private val bridge: LxHostBridge?,
     private val workspace: LxWorkspace,
 ) : AutoCloseable {
     private val entryHandles = mutableListOf<AutoCloseable>()
     private val inlineHandles = mutableListOf<AutoCloseable>()
 
-    fun installEntry() {
-        val targets = bridge.targets
-        val entry = targets.captionEntry()
+    @Composable
+    private fun Entry(caption: java.lang.reflect.Method) {
+        if (bridge != null && workspace.mode == WorkspaceHostMode.INLINE && !bridge.ready()) bridge.capture(currentComposer)
+        val active = workspace.session.state.active
+        if (active && !workspace.inlineComposed) HostLxDialog(bridge, workspace)
+        val icon: @Composable BoxScope.() -> Unit = {
+            LxGlyphIcon(LxGlyph.Music, SaltTheme.colors.text, Modifier.align(Alignment.Center).size(20.dp))
+        }
+        caption.invoke(null, { Log.i("host-ui", "顶部 LX 音源入口被点击"); workspace.open() }, "LX 音源", Modifier, true, null, 0f, icon, currentComposer, 0, 32)
+    }
+
+    fun installEntry(target: HostUiEntry, loader: ClassLoader) {
+        val entry = target.site
+        val key = target.control
+        val caption = Members.method(loader, key.owner(), key.name(), key.descriptor())
         entryHandles += WorkshopApi.hookRegistrar.afterComposable(
             entry.target().owner().replace('/', '.'),
             entry.target().name(),
             entry.caller().replace('/', '.'),
             parameterTypes = emptyList(),
-        ) { bridge.Entry() }
+        ) { Entry(caption) }
         Log.i("host-ui", "顶部入口注入 Hook 已注册：${entry.target().owner()}#${entry.target().name()}")
     }
 
     fun installInline() {
+        val bridge = checkNotNull(bridge)
         try {
             val targets = bridge.targets
             for (key in targets.navigation() + targets.back() + targets.closeWindow()) {
@@ -438,12 +449,15 @@ private fun HostLxSurface(bridge: LxHostBridge, workspace: LxWorkspace) {
 }
 
 @Composable
-private fun HostLxDialog(bridge: LxHostBridge, workspace: LxWorkspace) {
+private fun HostLxDialog(bridge: LxHostBridge?, workspace: LxWorkspace) {
     LaunchedEffect(Unit) {
         Log.i("host-ui", "宿主页面替换不可用，音源中心使用全屏 Compose 回退")
     }
+    val dismiss: () -> Unit = {
+        if (workspace.mode == WorkspaceHostMode.INLINE && bridge != null) bridge.back() else workspace.requestClose {}
+    }
     Dialog(
-        onDismissRequest = { if (workspace.mode == WorkspaceHostMode.INLINE) bridge.back() else workspace.requestClose {} },
+        onDismissRequest = dismiss,
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
             dismissOnBackPress = true,
@@ -451,7 +465,7 @@ private fun HostLxDialog(bridge: LxHostBridge, workspace: LxWorkspace) {
         ),
     ) {
         Box(Modifier.fillMaxSize()) {
-            HostLxWorkspaceOverlay(workspace) { if (workspace.mode == WorkspaceHostMode.INLINE) bridge.back() else workspace.requestClose {} }
+            HostLxWorkspaceOverlay(workspace, dismiss)
         }
     }
 }

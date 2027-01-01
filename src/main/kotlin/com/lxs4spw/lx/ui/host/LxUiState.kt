@@ -101,6 +101,10 @@ internal class LxUiState {
     var sourceStatus by mutableStateOf("准备载入 LX 音源")
     var sourceMeta by mutableStateOf("尚未载入音源")
     var sourceCapabilities by mutableStateOf<List<SourceCapability>>(emptyList())
+    var compatibilityStatus by mutableStateOf(SourceManager.compatibilitySummary())
+    var sourceUpdateLog by mutableStateOf<String?>(null)
+    var sourceUpdateUrl by mutableStateOf<String?>(null)
+    var sourceUpdateName by mutableStateOf("")
     var hostStatus by mutableStateOf("正在检查宿主兼容状态")
 
     var searchQuery by mutableStateOf(ConfigStore.getString("search.json", "search.query", ""))
@@ -185,9 +189,20 @@ internal class LxUiState {
 
     fun refreshSource(silent: Boolean = true) {
         hostStatus = HostCompatibility.summary()
+        compatibilityStatus = SourceManager.compatibilitySummary()
+        val updateAlert = SourceManager.updateAlert()
+        if (updateAlert == null) {
+            sourceUpdateLog = null
+            sourceUpdateUrl = null
+        } else {
+            sourceUpdateLog = updateAlert.get("log")?.asString?.takeIf { it.isNotBlank() }
+            sourceUpdateUrl = updateAlert.get("updateUrl")?.asString?.takeIf { it.isNotBlank() }
+            sourceUpdateName = if (SourceManager.isLoaded()) sourceMeta else ""
+        }
         if (SourceManager.isLoaded()) {
             val engine = SourceManager.ensureLoaded()
             sourceMeta = engine.scriptName()
+            if (stateUpdateAlertPresent()) sourceUpdateName = sourceMeta
             sourceCapabilities = engine.declaredSources().keySet().map { code ->
                 val actions = listOf(
                     "musicUrl" to "播放",
@@ -203,6 +218,8 @@ internal class LxUiState {
             if (silent) sourceStatus = SourceManager.statusText()
         }
     }
+
+    private fun stateUpdateAlertPresent(): Boolean = sourceUpdateLog != null
 
     fun selectedSearchTracks(): List<TrackRecord> = searchResults.filter { it.id in selectedSearchIds }
 

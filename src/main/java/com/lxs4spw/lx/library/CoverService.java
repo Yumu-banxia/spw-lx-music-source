@@ -3,8 +3,9 @@ package com.lxs4spw.lx.library;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.lxs4spw.lx.core.JsonUtil;
-import com.lxs4spw.lx.core.Log;
 import com.lxs4spw.lx.core.PluginPaths;
+import com.lxs4spw.lx.host.CoverDiagnostics;
+import com.lxs4spw.lx.host.HostCompatibility;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -14,19 +15,28 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 
+import static com.lxs4spw.lx.host.CoverDiagnostics.Event.*;
+
 /** 为歌曲列表行下载并缓存平台封面，最多保留 100 张。 */
 public final class CoverService {
-    private static final String TAG = "cover";
     private static final int MAX_BYTES = 6 * 1024 * 1024;
     private static final long MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000;
 
     private CoverService() {}
 
     public static byte[] coverForTrack(String trackId) {
+        CoverDiagnostics diagnostics = HostCompatibility.covers();
+        diagnostics.count(REQUEST);
         TrackRecord track = TrackStore.get(trackId);
-        if (track == null) return null;
-        String resolved = resolve(track);
-        if (resolved.isBlank()) return null;
+        if (track == null) {
+            diagnostics.count(UNKNOWN);
+            return null;
+        }
+        String resolved = resolve(track, diagnostics);
+        if (resolved.isBlank()) {
+            diagnostics.count(NO_URL);
+            return null;
+        }
         if (!resolved.equals(track.picUrl())) {
             TrackStore.updatePicUrl(track.id(), resolved);
             track = track.withPicUrl(resolved);
@@ -37,12 +47,28 @@ public final class CoverService {
             if (Files.isRegularFile(file) && Files.size(file) > 0
                     && System.currentTimeMillis() - Files.getLastModifiedTime(file).toMillis() < MAX_AGE_MS) {
                 byte[] cached = Files.readAllBytes(file);
-                if (isImage(cached)) return cached;
+                if (isImage(cached)) {
+                    diagnostics.count(CACHE);
+                    return cached;
+                }
+                diagnostics.count(CACHE_ERROR);
             }
-        } catch (Throwable ignored) { }
+        } catch (Throwable t) {
+            diagnostics.failure(CACHE_ERROR, t);
+        }
+        byte[] bytes;
         try {
-            byte[] bytes = download(track.picUrl(), track.platform());
-            if (bytes == null || !isImage(bytes)) return null;
+            bytes = download(track.picUrl(), track.platform(), diagnostics);
+            if (!isImage(bytes)) {
+                diagnostics.count(bytes == null ? DOWNLOAD_ERROR : INVALID_IMAGE);
+                return null;
+            }
+            diagnostics.count(DOWNLOADED);
+        } catch (Throwable t) {
+            diagnostics.failure(DOWNLOAD_ERROR, t);
+            return null;
+        }
+        try {
             Files.createDirectories(dir);
             Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
             Files.write(tmp, bytes);
@@ -50,7 +76,7 @@ public final class CoverService {
             catch (Throwable ignored) { Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING); }
             return bytes;
         } catch (Throwable t) {
-            Log.d(TAG, "封面下载失败 " + track.id() + "：" + t);
+            diagnostics.failure(SAVE_ERROR, t);
             return null;
         }
     }
@@ -73,7 +99,7 @@ public final class CoverService {
         return value;
     }
 
-    private static String resolve(TrackRecord track) {
+    private static String resolve(TrackRecord track, CoverDiagnostics diagnostics) {
         String direct = normalize(track.picUrl(), track.platform());
         if (!direct.isBlank()) return direct;
         try {
@@ -85,7 +111,7 @@ public final class CoverService {
                 default -> "";
             };
         } catch (Throwable t) {
-            Log.d(TAG, "封面详情解析失败 " + track.id() + "：" + t);
+            diagnostics.failure(RESOLVE_ERROR, t);
             return "";
         }
     }
@@ -160,7 +186,7 @@ public final class CoverService {
     private static String enc(String text) {
         return java.net.URLEncoder.encode(text, java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
     }
-    private static byte[] download(String url, String platform) throws Exception {
+    private static byte[] download(String url, String platform, CoverDiagnostics diagnostics) throws Exception {
         URI uri = URI.create(url);
         if (!("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme())) || uri.getHost() == null) {
             return null;
@@ -180,6 +206,7 @@ public final class CoverService {
             default -> "https://github.com/";
         });
         int status = connection.getResponseCode();
+        diagnostics.downloadStatus(status);
         if (status < 200 || status >= 300) return null;
         int length = connection.getContentLength();
         if (length > MAX_BYTES) return null;

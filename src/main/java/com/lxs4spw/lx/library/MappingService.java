@@ -53,11 +53,16 @@ public final class MappingService {
 
     /** 仅在宿主曲库行数与插件映射不一致时延迟补齐，正常启动保持零写入。 */
     public static void reconcileAfterStartup(long delayMs) {
+        var diagnostics = HostCompatibility.covers();
         int expectedTracks = TrackStore.snapshot().size();
         int expectedPlaylists = PlaylistStore.snapshot().size();
         int cleanedMetadata = Library.cleanupOrphanMetadata();
-        int mappedTracks = Library.countTracks();
-        int mappedPlaylists = Library.countPlaylists();
+        var tracks = Library.mappedTracks();
+        var playlists = Library.mappedPlaylists();
+        diagnostics.calibration(tracks, expectedTracks, playlists, expectedPlaylists);
+        // 保留原有校准策略，报告中单独区分读取失败和实际零行。
+        int mappedTracks = tracks.orElse(0);
+        int mappedPlaylists = playlists.orElse(0);
         StreamServer server = StreamServer.get();
         String baseUrl = server == null ? null : server.baseUrl();
         int repairedCovers = Library.repairCoverLinks(baseUrl);
@@ -102,7 +107,11 @@ public final class MappingService {
             if (result.ok()) {
                 Log.i(TAG, "映射已同步：" + result.summary());
                 HostCompatibility.set("library-mapping", "曲库映射", HostCompatibility.CapabilityStatus.AVAILABLE, result.summary());
-            } else Log.w(TAG, "映射同步失败：" + result.summary());
+            } else {
+                HostCompatibility.set("library-mapping", "曲库映射", HostCompatibility.CapabilityStatus.DEGRADED,
+                        "最近同步失败，宿主曲库" + (HostDb.available() ? "可用" : "不可用"));
+                Log.w(TAG, "映射同步失败：" + result.summary());
+            }
             return result;
         }
     }

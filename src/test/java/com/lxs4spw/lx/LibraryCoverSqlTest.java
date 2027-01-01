@@ -109,6 +109,21 @@ class LibraryCoverSqlTest {
             }
         }
     }
+    @Test
+    void refreshesOnlyOldMatchingRemoteTrackCoversOnce() throws Exception {
+        try (var db = DriverManager.getConnection("jdbc:sqlite::memory:"); var sql = db.createStatement()) {
+            sql.execute("CREATE TABLE Track(id TEXT PRIMARY KEY,path TEXT,coverRevision INTEGER)");
+            sql.execute("INSERT INTO Track VALUES ('lx-a','http://127.0.0.1:45331/lx/a?q=auto',0),"
+                    + "('lx-b','http://127.0.0.1:45331/lx/b?q=auto',7),('lx-c','file:///music/local.flac',0),"
+                    + "('lx-d','http://127.0.0.1:45331/lx/a?q=auto',0),('local','http://127.0.0.1:45331/lx/a?q=auto',0)");
+            assertEquals(1, sql.executeUpdate(constant("REPAIR_TRACK_COVER")));
+            assertEquals(0, sql.executeUpdate(constant("REPAIR_TRACK_COVER")));
+            try (var rs = sql.executeQuery("SELECT group_concat(coverRevision) FROM (SELECT * FROM Track ORDER BY rowid)")) {
+                assertEquals("1,7,0,0,0", rs.getString(1));
+            }
+        }
+    }
+
     private static String constant(String name) throws Exception {
         Field field = Library.class.getDeclaredField(name);
         field.setAccessible(true);
